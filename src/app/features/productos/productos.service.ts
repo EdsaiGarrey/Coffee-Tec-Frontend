@@ -1,4 +1,5 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
 import { Observable, of } from 'rxjs';
 
 export interface Producto {
@@ -11,6 +12,19 @@ export interface Producto {
   imagen: string | null;
 }
 
+export interface ProductoApi {
+  idProducto: number;
+  idCategoria: number;
+  nombre: string;
+  descripcion: string | null;
+  precio: number;
+  urlImagen: string | null;
+  stock: number;
+  activo: boolean;
+  fechaCreacion: string;
+}
+
+
 export type ProductoForm = Omit<Producto, 'id'>;
 
 export const CATEGORIAS = [
@@ -18,8 +32,53 @@ export const CATEGORIAS = [
   'Sandwiches', 'Panadería', 'Frutas y Yogur', 'Promociones del Día', 'Combos', 'Postres Especiales',
 ];
 
+
 @Injectable({ providedIn: 'root' })
 export class ProductosService {
+
+private readonly http = inject(HttpClient);
+
+private readonly apiUrl =
+  'https://coffee-tec-backend.onrender.com/CoffeeTecBackend/api/productos';
+
+obtenerProductosApi(): Observable<ProductoApi[]> {
+  return this.http.get<ProductoApi[]>(this.apiUrl);
+}
+
+cargarProductos(): void {
+  this.obtenerProductosApi().subscribe({
+    next: (datos) => {
+
+      const categorias: Record<number, string> = {
+        2: 'Bebidas calientes',
+        3: 'Bebidas frias',
+        4: 'Postres',
+        5: 'Alimentos'
+      };
+
+      const productos: Producto[] = datos.map(p => ({
+        id: p.idProducto,
+        nombre: p.nombre,
+        descripcion: p.descripcion ?? '',
+        categoria: categorias[p.idCategoria] ?? 'Sin categoria',
+        precio: p.precio,
+        activo: p.activo,
+        imagen: p.urlImagen
+      }));
+
+      this._productos.set(productos);
+    },
+
+    error: (error) => {
+      console.error(
+        'Error al cargar productos desde Render:',
+        error
+      );
+    }
+  });
+}
+
+
   private siguienteId = 4;
 
   private readonly _productos = signal<Producto[]>([
