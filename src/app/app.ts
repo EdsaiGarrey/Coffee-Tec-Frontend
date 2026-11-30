@@ -1,12 +1,6 @@
-import { Component, signal } from '@angular/core';
-import { RouterOutlet } from '@angular/router';
-
-@Component({
-  imports: [RouterOutlet],
-  selector: 'app-root',
-  styleUrl: './app.css',
-  templateUrl: './app.html',
-})
-export class App {
-  protected readonly title = signal('Coffee-Tec-Frontend');
-}
+import { Component, inject, signal, computed } from '@angular/core';
+import { Router, RouterLink, RouterLinkActive, RouterOutlet, NavigationEnd } from '@angular/router';
+import { Auth } from './core/auth';
+const menu={admin:[['Panel Principal','/dashboard'],['Usuarios','/usuarios'],['Categorías','/categorias'],['Productos','/productos'],['Pedidos','/pedidos'],['Inventario','/inventario'],['Caja','/caja']],gerente:[['Panel Principal','/dashboard'],['Productos','/productos'],['Pedidos','/pedidos'],['Caja','/caja']],empleado:[['Panel de Control','/dashboard'],['Ventas','/ventas'],['Pedidos','/pedidos'],['Caja','/caja']]};
+@Component({selector:'app-root',standalone:true,imports:[RouterOutlet,RouterLink,RouterLinkActive],template:`<div [class.shell]="internal()" [class.nav-open]="navOpen()">@if(internal()){<aside class="sidebar"><a routerLink="/dashboard" class="original-logo"><img src="logo-coffeetec.png" alt="Coffee Tec"></a><nav aria-label="Menú principal">@for(item of links();track item[1]){<a [routerLink]="item[1]" routerLinkActive="current" (click)="navOpen.set(false)">{{item[0]}}</a>}</nav><button class="logout" (click)="logout()" [disabled]="leaving()">{{leaving()?'Cerrando…':'Log out'}}</button></aside>}<div [class.workspace]="internal()">@if(internal()){<header class="topbar"><div><button class="mobile-menu secondary" aria-label="Abrir menú" (click)="navOpen.set(!navOpen())">☰</button>{{auth.rol==='empleado'?'BIENVENIDO!':'BIENVENIDO '+roleLabel().toUpperCase()+'!'}} @if(auth.rol==='empleado'){<div class="sub">Buen Turno</div>}</div><span>{{roleLabel().toUpperCase()}}</span></header>}<main [class.content]="internal()"><router-outlet/></main>@if(internal()){<footer class="workspace-footer"><a routerLink="/diagnostico">Diagnóstico API</a> · <a routerLink="/cambiar-clave">Cambiar contraseña</a> · <a routerLink="/catalogo">Catálogo público</a> · <a routerLink="/modulos">Módulos adicionales</a></footer>}</div></div>`})
+export class App{auth=inject(Auth);router=inject(Router);url=signal(this.router.url);navOpen=signal(false);leaving=signal(false);internal=computed(()=>!['/','/login','/catalogo','/cambiar-clave','/recuperar'].includes(this.url().split('?')[0])&&!!this.auth.session()&&!this.auth.session()?.debeCambiarClave);roleLabel=computed(()=>this.auth.rol==='admin'?'Administrador':this.auth.rol==='gerente'?'Gerente':'Empleado');links=computed(()=>menu[this.auth.rol||'empleado']);constructor(){this.router.events.subscribe(e=>{if(e instanceof NavigationEnd){this.url.set(e.urlAfterRedirects);this.navOpen.set(false);}});}async logout(){if(this.leaving())return;this.leaving.set(true);try{await this.auth.logout();}catch{}finally{this.leaving.set(false);}}}
