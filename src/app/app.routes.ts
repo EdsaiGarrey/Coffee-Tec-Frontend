@@ -6,6 +6,7 @@ export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'login' },
   { path: 'login', loadComponent: () => import('./pages/login/login').then(m => m.Login) },
   { path: 'recuperar', loadComponent: () => import('./pages/recuperar-password/recuperar-password').then(m => m.RecuperarPassword) },
+  { path: 'cambiar-clave', loadComponent: () => import('./pages/cambiar-clave/cambiar-clave').then(m => m.CambiarClave) },
   {
     path: '',
     component: MainLayout,

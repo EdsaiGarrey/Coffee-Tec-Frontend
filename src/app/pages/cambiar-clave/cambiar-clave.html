@@ -1,0 +1,24 @@
+<main class="cambio-contenedor">
+  <section class="cambio-tarjeta">
+    <h1>Cambiar contraseña</h1>
+    @if (exito) {
+      <p role="status">Contraseña actualizada. Todas tus sesiones anteriores se cerraron.</p>
+      <a class="btn" routerLink="/login">Volver a iniciar sesión</a>
+    } @else {
+      <p>Por seguridad, actualiza tu contraseña inicial para continuar.</p>
+      <form #form="ngForm" (ngSubmit)="guardar()">
+        <label for="actual">Contraseña actual</label>
+        <input id="actual" type="password" name="actual" autocomplete="current-password" [(ngModel)]="actual" required />
+        <label for="nueva">Nueva contraseña (mínimo 12 caracteres)</label>
+        <input id="nueva" type="password" name="nueva" autocomplete="new-password" [(ngModel)]="nueva" minlength="12" required />
+        <label for="confirmar">Confirmar contraseña nueva</label>
+        <input id="confirmar" type="password" name="confirmar" autocomplete="new-password" [(ngModel)]="confirmar" required />
+        @if (error) { <p role="alert" class="error">{{ error }}</p> }
+        <button type="submit" [disabled]="form.invalid || enviando">
+          {{ enviando ? 'Guardando...' : 'Actualizar contraseña' }}
+        </button>
+      </form>
+      <a routerLink="/login" class="volver">Volver al inicio de sesión</a>
+    }
+  </section>
+</main>

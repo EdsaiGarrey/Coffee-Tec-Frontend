@@ -1,15 +1,67 @@
 <h1>Creación de usuarios</h1>
+
 <div class="form-centrado">
-  <div class="campo"><label>Usuario</label><input type="text" /></div>
-  <div class="campo"><label>Correo electrónico</label><input type="email" /></div>
-  <div class="campo"><label>Contraseña</label><input type="password" /></div>
-  <label class="recordar"><input type="checkbox" /> Recordar</label>
-  <div class="campo">
-    <select>
-      <option value="">Seleccionar Rol</option>
-      <option>Gerente</option>
-      <option>Empleado</option>
-    </select>
-  </div>
-  <button class="btn btn-naranja btn-block" (click)="guardar()">Guardar</button>
+  <form #form="ngForm" (ngSubmit)="guardar()">
+
+    <div class="campo">
+      <label for="nombre">Nombre completo</label>
+      <input id="nombre" type="text"
+        name="nombre"
+        [(ngModel)]="datos.nombre"
+        maxlength="40" required />
+    </div>
+
+    <div class="campo">
+      <label for="usuario">Usuario</label>
+      <input id="usuario" type="text"
+        name="usuario"
+        [(ngModel)]="datos.usuario"
+        pattern="[A-Za-z0-9._-]{3,40}"
+        maxlength="40" required />
+    </div>
+
+    <div class="campo">
+      <label for="correo">Correo electrónico</label>
+      <input id="correo" type="email"
+        name="correo"
+        [(ngModel)]="datos.correo"
+        maxlength="40" required />
+    </div>
+
+    <div class="campo">
+      <label for="contrasena">Contraseña inicial</label>
+      <input id="contrasena" type="password"
+        name="contrasena"
+        [(ngModel)]="datos.contrasena"
+        autocomplete="new-password"
+        required />
+    </div>
+
+    <div class="campo">
+      <label for="rol">Rol</label>
+      <select id="rol" name="rol"
+        [(ngModel)]="datos.rol" required>
+        <option value="">Seleccionar Rol</option>
+        <option value="gerente">Gerente</option>
+        <option value="empleado">Empleado</option>
+      </select>
+    </div>
+
+    @if (error) {
+      <p role="alert">{{ error }}</p>
+    }
+
+    @if (exito) {
+      <p role="status">{{ exito }}</p>
+    }
+
+    <button
+      type="submit"
+      class="btn btn-naranja btn-block"
+      [disabled]="form.invalid || enviando">
+      {{ enviando ? 'Guardando...' : 'Guardar' }}
+    </button>
+
+    <a routerLink="/usuarios">Volver a usuarios</a>
+  </form>
 </div>

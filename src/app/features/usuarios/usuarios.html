@@ -4,28 +4,39 @@
 </div>
 
 <div class="buscador">
-  <input placeholder="🔍 Buscar por nombre o correo electrónico..." />
-  <select><option>Todos los roles</option><option>Administrador</option><option>Gerente</option><option>Empleado</option></select>
+  <input placeholder="Buscar por nombre o correo electrónico..."
+    aria-label="Buscar usuarios" [(ngModel)]="busqueda" />
+  <select aria-label="Filtrar por rol" [(ngModel)]="filtroRol">
+    <option value="">Todos los roles</option>
+    <option value="administrador">Administrador</option>
+    <option value="gerente">Gerente</option>
+    <option value="empleado">Empleado</option>
+  </select>
+  <button type="button" (click)="cargar()">Actualizar</button>
 </div>
 
 <div class="tarjetas">
-  <div class="tarjeta"><small>Usuarios registrados</small><strong>342</strong><small>↗ 8 nuevos esta semana</small></div>
-  <div class="tarjeta"><small>Administradores</small><strong>12</strong><small>Acceso completo</small></div>
-  <div class="tarjeta"><small>Gerentes</small><strong>28</strong><small>Gestión avanzada</small></div>
-  <div class="tarjeta"><small>Empleados</small><strong>302</strong><small>Acceso limitado</small></div>
+  <div class="tarjeta"><small>Usuarios registrados</small><strong>{{ usuarios.length }}</strong><small>En la base de datos</small></div>
+  <div class="tarjeta"><small>Administradores</small><strong>{{ contar('administrador') }}</strong><small>Acceso completo</small></div>
+  <div class="tarjeta"><small>Gerentes</small><strong>{{ contar('gerente') }}</strong><small>Gestión avanzada</small></div>
+  <div class="tarjeta"><small>Empleados</small><strong>{{ contar('empleado') }}</strong><small>Acceso limitado</small></div>
 </div>
 
+@if (cargando) { <p role="status">Cargando usuarios...</p> }
+@if (error) { <p role="alert">{{ error }}</p> }
 <div class="tabla-card">
   <table>
-    <thead><tr><th>Usuario</th><th>Correo Electronico</th><th>Rol</th><th>Fecha de Registro</th></tr></thead>
+    <thead><tr><th>Usuario</th><th>Correo electrónico</th><th>Rol</th><th>Fecha de registro</th></tr></thead>
     <tbody>
-      @for (u of usuarios; track u.user) {
+      @for (u of usuariosFiltrados; track u.idUsuario) {
         <tr>
-          <td><span class="avatar">{{ u.nombre[0] }}</span> <b>{{ u.nombre }}</b><br><small class="user">{{ u.user }}</small></td>
+          <td><span class="avatar">{{ u.nombre[0] }}</span> <b>{{ u.nombre }}</b><br><small class="user">&#64;{{ u.usuario }}</small></td>
           <td>{{ u.correo }}</td>
-          <td><span class="rol" [class.admin]="u.rol === 'Administrador'">{{ u.rol }}</span></td>
-          <td>{{ u.fecha }}</td>
+          <td><span class="rol" [class.admin]="u.rol === 'administrador'">{{ rolTexto(u.rol) }}</span></td>
+          <td>{{ fechaTexto(u.fecha) }}</td>
         </tr>
+      } @empty {
+        <tr><td colspan="4">No hay usuarios para mostrar.</td></tr>
       }
     </tbody>
   </table>

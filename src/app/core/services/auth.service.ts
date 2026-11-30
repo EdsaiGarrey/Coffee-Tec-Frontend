@@ -3,6 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { Observable, catchError, map, of } from 'rxjs';
 import { Rol } from '../config/menu';
+import { API_BASE } from '../config/api';
 
 interface RespuestaLogin {
   token: string;
@@ -19,11 +20,10 @@ interface RespuestaSesion {
 export class AuthService {
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
-
-  private readonly api =
-    'https://coffee-tec-backend.onrender.com/CoffeeTecBackend/api/auth';
+  private readonly api = `${API_BASE}/auth`;
 
   private readonly claveToken = 'coffeetec_token';
+  private readonly claveCambio = 'coffeetec_cambio_pendiente';
   private sesionConfirmada = false;
 
   rol = signal<Rol>('empleado');
@@ -52,6 +52,7 @@ export class AuthService {
   private limpiarLocal(): void {
     try {
       sessionStorage.removeItem(this.claveToken);
+      sessionStorage.removeItem(this.claveCambio);
     } catch {
       // El almacenamiento puede estar deshabilitado.
     }
@@ -69,10 +70,6 @@ export class AuthService {
       { correo, contrasena }
     ).pipe(
       map(respuesta => {
-        if (respuesta.debeCambiarClave) {
-          throw new Error('CAMBIO_CLAVE_PENDIENTE');
-        }
-
         const rol = this.convertirRol(respuesta.rol);
 
         if (!rol ||
@@ -81,11 +78,17 @@ export class AuthService {
           throw new Error('RESPUESTA_INVALIDA');
         }
 
-        sessionStorage.setItem(
-          this.claveToken,
-          respuesta.token
-        );
+        sessionStorage.setItem(this.claveToken, respuesta.token);
 
+        if (respuesta.debeCambiarClave) {
+          sessionStorage.setItem(this.claveCambio, '1');
+          // No habilitar acceso al dashboard hasta actualizar la clave.
+          void this.router.navigateByUrl('/cambiar-clave');
+          // Evita que la pantalla de login redirija al dashboard.
+          throw new Error('CAMBIO_CLAVE_PENDIENTE');
+        }
+
+        sessionStorage.removeItem(this.claveCambio);
         this.rol.set(rol);
         this.autenticado.set(true);
         this.sesionConfirmada = true;
@@ -93,11 +96,38 @@ export class AuthService {
     );
   }
 
+  cambiarClave(actual: string, nueva: string): Observable<void> {
+    const token = this.obtenerToken();
+    if (!token) {
+      throw new Error('Sesion requerida');
+    }
+    return this.http.post<void>(
+      `${this.api}/change-password`,
+      { contrasenaActual: actual, contrasenaNueva: nueva },
+      { headers: { Authorization: `Bearer ${token}` } }
+    ).pipe(
+      map(() => { this.limpiarLocal(); })
+    );
+  }
+
+  private cambioPendiente(): boolean {
+    try {
+      return sessionStorage.getItem(this.claveCambio) === '1';
+    } catch {
+      return false;
+    }
+  }
+
   verificarSesion(): Observable<boolean> {
     const token = this.obtenerToken();
 
     if (!token) {
       this.limpiarLocal();
+      return of(false);
+    }
+
+    // Una sesion con clave pendiente no da acceso a pantallas protegidas.
+    if (this.cambioPendiente()) {
       return of(false);
     }
 
