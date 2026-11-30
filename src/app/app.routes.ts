@@ -1,27 +1,17 @@
 import { Routes } from '@angular/router';
-import { MainLayout } from './shared/layouts/main-layout/main-layout';
-import { roleGuard } from './core/guards/role.guard';
-
-export const routes: Routes = [
-  { path: '', pathMatch: 'full', redirectTo: 'login' },
-  { path: 'login', loadComponent: () => import('./pages/login/login').then(m => m.Login) },
-  { path: 'recuperar', loadComponent: () => import('./pages/recuperar-password/recuperar-password').then(m => m.RecuperarPassword) },
-  {
-    path: '',
-    component: MainLayout,
-    children: [
-      { path: 'dashboard', loadComponent: () => import('./features/dashboard/dashboard').then(m => m.Dashboard) },
-      { path: 'pedidos', loadComponent: () => import('./features/pedidos/pedidos').then(m => m.PedidosComponent) },
-      { path: 'pedidos/nuevo', loadComponent: () => import('./features/pedidos/pedido-nuevo/pedido-nuevo').then(m => m.PedidoNuevoComponent) },
-      { path: 'caja', loadComponent: () => import('./features/caja/caja').then(m => m.Caja) },
-      { path: 'usuarios', canActivate: [roleGuard(['admin'])], loadComponent: () => import('./features/usuarios/usuarios').then(m => m.Usuarios) },
-      { path: 'usuarios/nuevo', canActivate: [roleGuard(['admin'])], loadComponent: () => import('./features/usuarios/usuario-nuevo/usuario-nuevo').then(m => m.UsuarioNuevo) },
-      { path: 'categorias', canActivate: [roleGuard(['admin'])], loadComponent: () => import('./features/categorias/categorias').then(m => m.Categorias) },
-      { path: 'categorias/nueva', canActivate: [roleGuard(['admin'])], loadComponent: () => import('./features/categorias/categoria-nueva/categoria-nueva').then(m => m.CategoriaNueva) },
-      { path: 'productos', canActivate: [roleGuard(['admin', 'gerente'])], loadComponent: () => import('./features/productos/productos').then(m => m.Productos) },
-      { path: 'inventario', canActivate: [roleGuard(['admin'])], loadComponent: () => import('./features/inventario/inventario').then(m => m.Inventario) },
-      { path: 'ventas', canActivate: [roleGuard(['empleado'])], loadComponent: () => import('./features/ventas/ventas').then(m => m.Ventas) },
-    ],
-  },
-  { path: '**', redirectTo: 'login' },
+import { sessionGuard, passwordGuard, rolesGuard } from './core/auth';
+import { MODULES } from './core/modules';
+import { Catalog } from './features/catalog';
+import { Login, ChangePassword, Recovery } from './features/session-pages';
+import { Dashboard, Diagnostics, ExtraModules } from './features/dashboard';
+import { AdminUsers } from './features/admin-users';
+import { Inventory, Cash } from './features/operations';
+import { ModulePage } from './features/module-page';
+export const routes:Routes=[
+ {path:'',pathMatch:'full',redirectTo:'login'}, {path:'catalogo',component:Catalog},{path:'login',component:Login},{path:'recuperar',component:Recovery}, {path:'cambiar-clave',component:ChangePassword,canActivate:[passwordGuard]},
+ {path:'modulos',component:ExtraModules,canActivate:[sessionGuard]}, {path:'dashboard',component:Dashboard,canActivate:[sessionGuard]}, {path:'diagnostico',component:Diagnostics,canActivate:[sessionGuard]},
+ {path:'usuarios',component:AdminUsers,canActivate:[sessionGuard,rolesGuard(['admin'])]}, {path:'usuarios/nuevo',redirectTo:'usuarios'},
+ {path:'inventario',component:Inventory,canActivate:[sessionGuard,rolesGuard(['admin'])]}, {path:'caja',component:Cash,canActivate:[sessionGuard]}, {path:'pedidos/nuevo',redirectTo:'pedidos'}, {path:'categorias/nueva',redirectTo:'categorias'},
+ ...MODULES.map(m=>({path:m.path==='usuarios'?'usuarios-crud':m.path,component:ModulePage,data:{module:m.path},canActivate:[sessionGuard,...(['productos','pedidos','cajas','ventas','detalles-pedido','detalles-venta','pagos','detalles-pago','movimientos-caja'].includes(m.path)?[]:[rolesGuard(['admin'])])]})),
+ {path:'**',redirectTo:'login'}
 ];

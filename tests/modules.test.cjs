@@ -1,0 +1,12 @@
+const test=require('node:test');const assert=require('node:assert/strict');const ts=require('typescript');const fs=require('node:fs');const vm=require('node:vm');const source=fs.readFileSync('src/app/core/modules.ts','utf8');const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;const sandbox={exports:{},Date,Number,Error,Object};vm.runInNewContext(js,sandbox);const {MODULES,recordPath,makePayload,editableFields}=sandbox.exports;
+const json=x=>JSON.parse(JSON.stringify(x));
+test('18 rutas CRUD sin duplicados',()=>{assert.equal(MODULES.length,18);assert.equal(new Set(MODULES.map(m=>m.path)).size,18);});
+test('ruta compuesta de receta',()=>{assert.equal(recordPath(MODULES.find(x=>x.path==='detalle-insumo-producto'),{idProducto:4,idInsumo:7}),'/detalle-insumo-producto/4/7');});
+test('rechaza ID inválido',()=>assert.throws(()=>recordPath(MODULES[0],{idProducto:-2}))); 
+test('producto mantiene valores numéricos y booleanos',()=>{const m=MODULES[0];const data=makePayload(m.fields,{idCategoria:'2',nombre:' Café ',precio:'45.50',stock:'0',activo:false,descripcion:'',urlImagen:''});assert.deepEqual(json(data),{idCategoria:2,nombre:'Café',descripcion:null,precio:45.5,urlImagen:null,stock:0,activo:false});});
+test('rechaza stock negativo y fraccionario',()=>{const f=MODULES[0].fields.filter(x=>x.key==='stock');assert.throws(()=>makePayload(f,{stock:-1}));assert.throws(()=>makePayload(f,{stock:1.1}));});
+test('receta excluye claves al actualizar',()=>assert.deepEqual(json(editableFields(MODULES.find(x=>x.path==='detalle-insumo-producto'),true).map(x=>x.key)),['cantidadNecesaria']));
+test('no expone hashes ni edición CRUD de cuentas',()=>{const m=MODULES.find(x=>x.path==='usuarios');assert.equal(m.readOnly,true);assert.equal(m.fields.length,0);});
+test('el subtotal calculado no se envía',()=>{for(const m of MODULES.filter(x=>['detalles-venta','detalles-pedido'].includes(x.path)))assert.ok(!m.fields.some(x=>x.key==='subtotal'));});
+test('rechaza URL de imagen no HTTP',()=>assert.throws(()=>makePayload(MODULES[0].fields.filter(x=>x.key==='urlImagen'),{urlImagen:'javascript:alert(1)'}))); 
+test('todos los campos de PATCH se serializan solo si se seleccionan',()=>assert.deepEqual(json(makePayload(MODULES[0].fields.filter(x=>x.key==='precio'),{precio:32})),{precio:32}));
