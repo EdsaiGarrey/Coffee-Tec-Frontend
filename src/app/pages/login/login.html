@@ -13,12 +13,21 @@
         <label>Contraseña</label>
         <a routerLink="/recuperar">Olvidaste tu contraseña?</a>
       </div>
-      <input type="password" />
+      <input type="password" autocomplete="current-password" (input)="contrasena.set($any($event.target).value)" />
     </div>
 
     <label class="recordar"><input type="checkbox" /> Recordar</label>
 
-    <button class="btn btn-naranja btn-block" (click)="entrar()">Iniciar Sesión</button>
+    @if (mensajeError()) {
+      <p role="alert" style="color:#b42318; font-size:14px;">
+        {{ mensajeError() }}
+      </p>
+    }
+    <button class="btn btn-naranja btn-block"
+            [disabled]="cargando()"
+            (click)="entrar()">
+      {{ cargando() ? 'Verificando...' : 'Iniciar Sesión' }}
+    </button>
 
     <p class="seguro">acceso seguro y protegido</p>
   </div>

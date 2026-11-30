@@ -1,6 +1,6 @@
 import { Routes } from '@angular/router';
 import { MainLayout } from './shared/layouts/main-layout/main-layout';
-import { roleGuard } from './core/guards/role.guard';
+import { roleGuard, sessionGuard } from './core/guards/role.guard';
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'login' },
@@ -9,6 +9,7 @@ export const routes: Routes = [
   {
     path: '',
     component: MainLayout,
+    canActivateChild: [sessionGuard],
     children: [
       { path: 'dashboard', loadComponent: () => import('./features/dashboard/dashboard').then(m => m.Dashboard) },
       { path: 'pedidos', loadComponent: () => import('./features/pedidos/pedidos').then(m => m.PedidosComponent) },
