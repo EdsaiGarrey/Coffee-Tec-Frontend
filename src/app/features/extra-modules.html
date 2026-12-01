@@ -1,0 +1,7 @@
+<h1>Módulos adicionales</h1>
+<div class="card table-card"><div class="table-scroll"><table>
+  <thead><tr><th>Módulo</th><th>Área</th><th>Acceso</th></tr></thead>
+  <tbody>@for (m of modules(); track m.path) {
+    <tr><td>{{ m.label }}</td><td>{{ m.group }}</td><td><a class="secondary tiny" [routerLink]="'/' + m.path">Abrir</a></td></tr>
+  }</tbody>
+</table></div></div>

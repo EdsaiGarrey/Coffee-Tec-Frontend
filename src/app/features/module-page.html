@@ -1,0 +1,132 @@
+<div class="section-head"><div><h1>{{ title() }}</h1>
+  @if (mod.path === 'productos') { <p class="muted">Administra el catálogo disponible en la cafetería.</p> }
+</div><div class="actions"><button class="secondary" (click)="load()" [disabled]="busy()">↻ Actualizar</button>
+  @if (allow('create')) {
+    <button class="button" (click)="open('create')" [disabled]="busy()">{{ newLabel() }}</button>
+  }
+</div></div>
+@if (error()) { <div class="notice danger" role="alert">{{ error() }}</div> }
+@if (success()) { <div class="notice good" role="status">{{ success() }}</div> }
+@if (isCatalog) {
+  <div class="metrics"><div class="card metric"><small>{{ mod.label }} registrados</small><strong>{{ loaded() ? rows().length : '—' }}</strong></div></div>
+}
+@if (related.length) { <div class="related">
+  @for (item of related; track item.path) { <a [routerLink]="item.path">{{ item.label }}</a> }
+</div> }
+<div class="card table-card">
+  <div class="toolbar">
+    <input type="search" aria-label="Buscar registros" placeholder="Buscar en registros…" [ngModel]="search()"
+      (ngModelChange)="search.set($event); page.set(1)">
+    @if (mod.path === 'productos') {
+      <select aria-label="Estado" [ngModel]="filter()" (ngModelChange)="filter.set($event); page.set(1)">
+        <option value="all">Todos los estados</option><option value="active">Activos</option><option value="inactive">Inactivos</option>
+      </select>
+    }
+    <span class="muted small">{{ busy() ? 'Consultando…' : loaded() ? rows().length + ' registros' : 'Consulta pendiente' }}</span>
+  </div>
+  <div class="table-scroll"><table>
+    <thead><tr>
+      @if (!isCatalog) { <th>ID</th> }
+      @for (c of columns; track c) { <th>{{ fieldLabel(c) }}</th> }
+      <th>Acciones</th>
+    </tr></thead>
+    <tbody>@for (row of pageRows(); track rowKey(row)) {
+      <tr>
+        @if (!isCatalog) { <td class="muted">{{ rowKey(row) }}</td> }
+        @for (c of columns; track c) {
+          <td>
+            @if (c === 'nombre' && mod.path === 'productos') {
+              <div class="product-name">
+                @if (image(row['urlImagen'])) { <img [src]="image(row['urlImagen'])" alt="" (error)="hideImage($event)"> }
+                <div><b>{{ row[c] }}</b><small>{{ row['descripcion'] || 'Sin descripción' }}</small></div>
+              </div>
+            } @else if (c === 'activo') {
+              <span class="pill" [class.muted-pill]="!row[c]">{{ row[c] ? 'Activo' : 'Inactivo' }}</span>
+            } @else { {{ format(c, row[c]) }} }
+          </td>
+        }
+        <td><div class="actions">
+          <button class="tiny secondary" (click)="detail(row)" [disabled]="busy() || detailBusy()">Ver</button>
+          @if (allow('update')) {
+            <button class="tiny secondary" (click)="open('edit', row)" [disabled]="busy()" aria-label="Editar" title="Editar">✎</button>
+          }
+          @if (allow('delete')) {
+            <button class="tiny danger-button" (click)="deleteTarget.set(row)" [disabled]="busy()" aria-label="Eliminar" title="Eliminar">⌫</button>
+          }
+        </div></td>
+      </tr>
+    } @empty {
+      <tr><td [attr.colspan]="columns.length + (isCatalog ? 1 : 2)" class="empty">
+        {{ busy() ? 'Consultando registros…' : loaded() ? 'No hay registros que coincidan.' : 'No se pudo cargar el listado.' }}
+      </td></tr>
+    }</tbody>
+  </table></div>
+  <div class="pagination"><span>{{ filtered().length }} resultados · Página {{ page() }} de {{ maxPage() }}</span><div class="actions">
+    <button class="secondary tiny" (click)="page.set(page() - 1)" [disabled]="page() <= 1">Anterior</button>
+    <button class="secondary tiny" (click)="page.set(page() + 1)" [disabled]="page() >= maxPage()">Siguiente</button>
+  </div></div>
+</div>
+@if (selected(); as row) {
+  <div class="overlay"><section class="modal" role="dialog" aria-modal="true" aria-label="Detalle del registro">
+    <div class="section-head"><h2>Detalle del registro</h2><button class="secondary" (click)="selected.set(null)">Cerrar</button></div>
+    <div class="modal-body"><dl>
+      @for (k of safeKeys(row); track k) { <dt>{{ fieldLabel(k) }}</dt><dd>{{ format(k, row[k]) }}</dd> }
+    </dl></div>
+  </section></div>
+}
+@if (deleteTarget(); as row) {
+  <div class="overlay"><section class="modal confirmar" role="dialog" aria-modal="true" aria-label="Confirmar eliminación">
+    <h2>¿Desea eliminar {{ row['nombre'] || singular() }}?</h2>
+    <div class="confirm-actions">
+      <button class="secondary" (click)="deleteTarget.set(null)" [disabled]="saving()">No</button>
+      <button class="button" (click)="remove(row)" [disabled]="saving()">{{ saving() ? 'Eliminando…' : 'Sí' }}</button>
+    </div>
+  </section></div>
+}
+@if (mode(); as action) {
+  <div class="overlay"><section class="modal" [class.product-form]="mod.path === 'productos'"
+    role="dialog" aria-modal="true" [attr.aria-label]="action === 'create' ? newLabel() : 'Editar registro'">
+    <div class="section-head"><h2>{{ action === 'create' ? 'Agregar ' + singular() : 'Editar ' + singular() }}</h2>
+      <button class="secondary" (click)="close()" [disabled]="saving()">Cerrar</button>
+    </div>
+    <form (ngSubmit)="save()" #frm="ngForm">
+      @if (formError()) { <div class="notice danger" role="alert">{{ formError() }}</div> }
+      @if (mod.path === 'movimientos-inventario' && values['tipo'] === 'ajuste') {
+        <p class="muted small">Indica el stock final contado en la unidad del insumo.</p>
+      }
+      <fieldset class="unstyled" [disabled]="saving()">
+        <div class="form-grid">
+          @for (field of formFields(); track field.key) {
+            <div class="field"><label>{{ values['tipo'] === 'ajuste' && field.key === 'cantidad' ? 'Stock final' : field.label }}
+              @if (lookupPath(field.key)) {
+                <select [attr.aria-label]="field.label" [name]="field.key" [(ngModel)]="values[field.key]" [required]="!!field.required">
+                  <option [ngValue]="''">{{ field.required ? 'Seleccionar' : 'Sin asignar' }}</option>
+                  @for (item of options(field.key); track item.id) { <option [ngValue]="item.id">{{ item.name }}</option> }
+                </select>
+              } @else if (field.key === 'descripcion' || field.key === 'notas') {
+                <textarea [name]="field.key" [(ngModel)]="values[field.key]" maxlength="2000"></textarea>
+              } @else if (field.kind === 'boolean') {
+                <input class="original-check" type="checkbox" [name]="field.key" [(ngModel)]="values[field.key]">
+              } @else if (field.kind === 'select') {
+                <select [attr.aria-label]="field.label" [name]="field.key" [(ngModel)]="values[field.key]">
+                  @for (opt of field.options; track opt) { <option [ngValue]="opt">{{ label(opt) }}</option> }
+                </select>
+              } @else {
+                <input [type]="field.kind === 'integer' ? 'number' : field.kind" [name]="field.key"
+                  [(ngModel)]="values[field.key]" [required]="!!field.required" [attr.min]="field.min ?? null"
+                  [attr.maxlength]="field.max ?? textLimit(field.key)" [attr.step]="field.kind === 'integer' ? 1 : field.kind === 'number' ? 'any' : null">
+                @if (field.key === 'urlImagen' && image(values[field.key])) {
+                  <img class="image-preview" [src]="image(values[field.key])" alt="Vista previa" (error)="hideImage($event)">
+                }
+              }
+            </label></div>
+          }
+        </div>
+      </fieldset>
+      <div class="modal-actions">
+        <button type="button" class="secondary" (click)="close()" [disabled]="saving()">Cancelar</button>
+        <button class="button" [disabled]="saving() || frm.invalid">{{ saving() ? 'Guardando…' : 'Guardar cambios' }}</button>
+      </div>
+    </form>
+  </section></div>
+}

@@ -9,3 +9,25 @@ body{background:var(--crema);font-family:Inter,Arial,sans-serif;color:var(--text
 
 .inventory-metrics,.cash-metrics{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}.inventory-card{padding:24px;max-width:1100px;margin:auto}.inventory-card .section-head input{max-width:320px}.cash-card{border-radius:6px}.cash-head{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--borde);padding:14px 20px}.cash-body{padding:20px}.cash-body hr{border:0;border-top:1px solid var(--borde);margin:20px 0}.cash-metrics .metric{border-top:3px solid var(--cafe)}.cash-metrics .metric:first-child{border-top-color:#2e805d}.cash-metrics .metric:nth-child(2){border-top-color:#3e72b9}.cash-card h3{font-size:17px}.product-form .field:nth-child(2){grid-column:1/-1}.product-form .field:nth-child(4){order:-2}.product-form .field:nth-child(3){order:0}.product-form .field:nth-child(5){order:0}.product-form .field:nth-child(6){order:1}.product-form .field:last-child{order:2}
 .confirmar{padding:36px;text-align:center;width:min(480px,92vw)}.confirmar h2{font-family:Inter,Arial,sans-serif;font-size:22px;font-weight:500;margin:0 0 28px}.confirm-actions{display:flex;justify-content:space-around;gap:25px}.modal-body dl{display:grid;grid-template-columns:1fr 2fr;gap:10px;padding:12px;background:white}.modal-body dd{margin:0;overflow-wrap:anywhere}.modal-body dt{font-weight:600}.modal .modal-body p{margin:8px 0}
+
+.unstyled { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
+.operation-section { margin-top: 20px; }
+.operation-form { margin-top: 20px; }
+.operation-total { margin: 16px 0; text-align: right; }
+.operation-actions { flex-wrap: wrap; }
+.cantidad { width: 92px; }
+.user-status { display: block; margin-top: 4px; }
+.cash-head h2, .cash-head h3 { margin: 0; }
+@media (max-width: 600px) {
+  .operation-actions { justify-content: flex-start; }
+  .cash-head { gap: 8px; }
+  .product-form .form-grid { grid-template-columns: 1fr; }
+}
+@media print {
+  body:has(.comprobante) .sidebar, body:has(.comprobante) .topbar,
+  body:has(.comprobante) .workspace-footer, main :has(> app-receipt) > :not(app-receipt) { display: none; }
+  body:has(.comprobante), body:has(.comprobante) .content, body:has(.comprobante) .workspace { padding: 0; background: white; }
+  body:has(.comprobante) .shell, .print-overlay { display: block; position: static; padding: 0; background: white; }
+  .comprobante { color: black; background: white; border: 0; width: 100%; max-height: none; box-shadow: none; }
+  .comprobante .section-head, .comprobante .modal-actions { display: none; }
+}

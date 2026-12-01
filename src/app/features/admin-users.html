@@ -1,0 +1,75 @@
+@if (!formOpen()) {
+  <div class="section-head"><h1>Usuarios registrados</h1><div class="actions">
+    <button class="secondary" (click)="load()" [disabled]="busy()">↻ Actualizar</button>
+    <button class="button" (click)="open('new')" [disabled]="busy()">+ Nuevo usuario</button>
+  </div></div>
+  @if (error()) { <div class="notice danger" role="alert">{{ error() }}</div> }
+  @if (success()) { <div class="notice good" role="status">{{ success() }}</div> }
+  <div class="card table-card">
+    <div class="toolbar">
+      <input type="search" aria-label="Buscar usuarios" placeholder="Buscar nombre, correo o rol"
+        [ngModel]="search()" (ngModelChange)="search.set($event)">
+      <select aria-label="Filtrar rol" [ngModel]="roleFilter()" (ngModelChange)="roleFilter.set($event)">
+        <option value="">Todos los roles</option><option value="administrador">Administrador</option>
+        <option value="gerente">Gerente</option><option value="empleado">Empleado</option>
+      </select>
+    </div>
+    <div class="metrics user-metrics">
+      @for (metric of stats(); track metric.label) {
+        <div class="card metric"><small>{{ metric.label }}</small><strong>{{ loaded() ? metric.count : '—' }}</strong></div>
+      }
+    </div>
+    <div class="table-scroll"><table>
+      <thead><tr><th>Usuario</th><th>Correo Electrónico</th><th>Rol</th><th>Fecha de Registro</th><th>Estado</th><th>Acciones</th></tr></thead>
+      <tbody>
+        @for (record of filtered(); track record.idUsuario) {
+          <tr>
+            <td><div class="product-name"><span class="avatar">{{ record.nombre.charAt(0).toUpperCase() }}</span>
+              <div><b>{{ record.nombre }}</b><small>{{ record.usuario }}</small></div></div></td>
+            <td>{{ record.correo }}</td><td><span class="role-tag">{{ record.rol }}</span></td><td>{{ dateTime(record.fecha) }}</td>
+            <td><span class="pill" [class.muted-pill]="!record.activo">{{ record.activo ? 'Activo' : 'Inactivo' }}</span>
+              @if (record.debeCambiarClave) { <small class="muted user-status">Cambio de contraseña pendiente</small> }</td>
+            <td>
+              @if (managed(record)) {
+                <div class="actions">
+                  <button class="secondary tiny" (click)="open('edit', record)">Editar</button>
+                  <button class="secondary tiny" (click)="open('reset', record)">Restablecer contraseña</button>
+                </div>
+              }
+            </td>
+          </tr>
+        } @empty { <tr><td colspan="6" class="empty">{{ busy() ? 'Consultando…' : 'Sin resultados' }}</td></tr> }
+      </tbody>
+    </table></div>
+  </div>
+} @else {
+  <h1>{{ title() }}</h1>
+  <section class="original-form"><form (ngSubmit)="save()" #frm="ngForm">
+    <fieldset class="unstyled" [disabled]="saving()">
+      @if (mode() !== 'reset') {
+        <div class="form-grid">
+          <label>Nombre<input name="nombre" [(ngModel)]="data.nombre" required maxlength="40"></label>
+          <label>Usuario<input name="usuario" [(ngModel)]="data.usuario" required minlength="3" maxlength="40" pattern="[A-Za-z0-9._-]+"></label>
+          <label>Correo<input name="correo" type="email" [(ngModel)]="data.correo" required email maxlength="40"></label>
+          <label>Rol<select aria-label="Rol" name="rol" [(ngModel)]="data.rol" required>
+            <option value="empleado">Empleado</option><option value="gerente">Gerente</option>
+          </select></label>
+        </div>
+      }
+      @if (mode() === 'edit') {
+        <label class="check"><input type="checkbox" name="activo" [(ngModel)]="data.activo"> Cuenta activa</label>
+        <p class="notice">Al guardar se cerrarán las sesiones abiertas de esta cuenta.</p>
+      } @else {
+        @if (mode() === 'reset') { <p>Cuenta · {{ data.usuario }}</p> }
+        <label>Contraseña temporal<input name="contrasena" type="password" autocomplete="new-password"
+          [(ngModel)]="data.contrasena" required minlength="12" maxlength="72"></label>
+        <p class="notice">La persona deberá cambiar esta contraseña en su siguiente acceso.</p>
+      }
+    </fieldset>
+    @if (formError()) { <div class="notice danger" role="alert">{{ formError() }}</div> }
+    <div class="modal-actions">
+      <button type="button" class="secondary" (click)="close()" [disabled]="saving()">Cancelar</button>
+      <button class="button" [disabled]="frm.invalid || saving()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
+    </div>
+  </form></section>
+}

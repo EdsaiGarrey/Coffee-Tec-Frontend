@@ -1,0 +1,28 @@
+<div class="section-head"><h1>Ventas</h1><div class="actions">
+  <button class="secondary" (click)="load()" [disabled]="busy()">Actualizar</button>
+  <a class="button" routerLink="/ventas/nueva">+ Nueva venta</a>
+</div></div>
+@if (turno) { <div class="related"><a routerLink="/ventas">Ver todas mis ventas disponibles</a><a routerLink="/caja">Volver a caja</a></div> }
+@if (supervisor()) { <div class="related"><a routerLink="/reportes">Reportes de ventas</a><a routerLink="/pagos">Consultar pagos</a></div> }
+@if (error()) { <div class="notice danger" role="alert">{{ error() }}</div> }
+<div class="card table-card">
+  <div class="toolbar"><input type="search" aria-label="Buscar venta" placeholder="Buscar folio o cliente"
+    [ngModel]="search()" (ngModelChange)="search.set($event)"></div>
+  <div class="table-scroll"><table><thead>
+    <tr><th>Folio</th><th>Cliente</th><th>Estado</th><th>Total</th><th>Fecha</th><th>Acciones</th></tr></thead>
+    <tbody>
+      @for (r of filtered(); track r.idVenta) {
+        <tr><td>{{ r.folio }}</td><td>{{ r.cliente || 'Público general' }}</td>
+          <td><span class="pill" [class.muted-pill]="r.estado !== 'pagada'">{{ label(r.estado) }}</span></td>
+          <td>{{ money(r.total) }}</td><td>{{ dateTime(r.fechaHora) }}</td>
+          <td><div class="actions">
+            <button class="secondary tiny" [disabled]="receiptLoading()" (click)="open(r.idVenta)">Comprobante</button>
+            @if (supervisor()) { <a class="secondary tiny" routerLink="/pedidos" [queryParams]="{pedido: r.idPedido}">Ver pedido</a> }
+          </div></td>
+        </tr>
+      } @empty { <tr><td colspan="6" class="empty">{{ busy() ? 'Consultando ventas…' : error() ? 'Ventas sin verificar.' : 'Sin ventas para esta consulta.' }}</td></tr> }
+    </tbody>
+  </table></div>
+  @if (more()) { <div class="pagination"><button class="secondary tiny" (click)="load(true)" [disabled]="busy()">Cargar anteriores</button></div> }
+</div>
+@if (receipt(); as sale) { <app-receipt [sale]="sale" (closed)="receipt.set(null)"/> }
