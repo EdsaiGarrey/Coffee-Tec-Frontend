@@ -10,6 +10,7 @@ export function message(e: unknown): string {
     if (e.status === 0) return 'No se pudo conectar con Coffee Tec. Revisa la conexión y vuelve a intentar.';
     if (e.status === 401) return detail || 'La sesión venció. Inicia sesión de nuevo.';
     if (e.status === 403) return detail || 'Tu cuenta no tiene permiso para esta operación.';
+    if (e.status === 503) return (detail || 'Servicio temporalmente no disponible.') + ' (HTTP 503). Si persiste, informa al administrador.';
     return detail || 'El servidor devolvió un error (' + e.status + ').';
   }
   if (e instanceof Error && e.name === 'TimeoutError') return 'Tiempo de espera agotado. Render puede estar iniciando; vuelve a consultar.';

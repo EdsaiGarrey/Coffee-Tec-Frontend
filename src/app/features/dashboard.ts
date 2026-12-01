@@ -12,7 +12,8 @@ export class Dashboard implements OnInit {
   auth = inject(Auth);
   api = inject(Operations);
   busy = signal(false);
-  error = signal('');
+  reportError = signal('');
+  ordersError = signal('');
   report = signal<SalesReport | null>(null);
   orders = signal<Order[] | null>(null);
   colors = ['#7b4f2e','#cf9b5e','#e4cfb0','#aa7950','#f1e2cc','#9d7148'];
@@ -40,7 +41,8 @@ export class Dashboard implements OnInit {
   async load() {
     if (this.busy()) return;
     this.busy.set(true);
-    this.error.set('');
+    this.reportError.set('');
+    this.ordersError.set('');
     try {
       const [report, orders] = await Promise.allSettled([
         this.auth.rol === 'empleado' ? Promise.resolve(null) : this.api.get<SalesReport>('/reportes/ventas'),
@@ -48,8 +50,8 @@ export class Dashboard implements OnInit {
       ]);
       this.report.set(report.status === 'fulfilled' ? report.value : null);
       this.orders.set(orders.status === 'fulfilled' ? orders.value?.slice(0, 5) ?? null : null);
-      const failure = [report, orders].find(item => item.status === 'rejected');
-      if (failure?.status === 'rejected') this.error.set(message(failure.reason));
+      if (report.status === 'rejected') this.reportError.set(message(report.reason));
+      if (orders.status === 'rejected') this.ordersError.set(message(orders.reason));
     } finally { this.busy.set(false); }
   }
 }
