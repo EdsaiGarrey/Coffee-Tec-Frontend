@@ -8,9 +8,14 @@ export function roleOf(rol: string): Rol | null { const r=rol?.trim().toLowerCas
 @Injectable({providedIn:'root'})
 export class Auth {
   api=inject(Api); router=inject(Router); session=signal<Sesion|null>(null); checking=signal(false); private pending:Promise<boolean>|null=null;
-  constructor(){try{this.api.token=sessionStorage.getItem('coffeetec_token')||'';}catch{}}
+  constructor() {
+    try { this.api.token = sessionStorage.getItem('coffeetec_token') || ''; } catch {}
+    this.api.onExpired = () => {
+      this.clear();
+      void this.router.navigate(['/login'], {queryParams: {sesion: 'vencida'}});
+    };
+  }
   get rol(){return roleOf(this.session()?.rol||'');}
-  get canProduct(){return this.rol==='admin'||this.rol==='gerente';}
   clear(){this.api.token='';this.session.set(null);try{sessionStorage.removeItem('coffeetec_token');}catch{}}
   async login(correo:string,contrasena:string){
     this.clear();const s=await this.api.call<Sesion>('POST','/auth/login',{correo:correo.trim(),contrasena},false);
@@ -30,4 +35,10 @@ export class Auth {
 }
 export const sessionGuard:CanActivateFn=async()=>{const a=inject(Auth),r=inject(Router);if(!a.session()&&!(await a.restore()))return r.parseUrl('/login');return a.session()?.debeCambiarClave?r.parseUrl('/cambiar-clave'):true;};
 export const passwordGuard:CanActivateFn=async()=>{const a=inject(Auth),r=inject(Router);return a.session()||await a.restore()?true:r.parseUrl('/login');};
-export const rolesGuard=(roles:Rol[]):CanActivateFn=>()=>{const a=inject(Auth),r=inject(Router);return a.rol&&roles.includes(a.rol)?true:r.parseUrl('/dashboard');};
+export const rolesGuard = (roles: Rol[]): CanActivateFn => async () => {
+  const auth = inject(Auth);
+  const router = inject(Router);
+  if (!auth.session() && !(await auth.restore())) return router.parseUrl('/login');
+  if (auth.session()?.debeCambiarClave) return router.parseUrl('/cambiar-clave');
+  return auth.rol && roles.includes(auth.rol) ? true : router.parseUrl('/dashboard');
+};

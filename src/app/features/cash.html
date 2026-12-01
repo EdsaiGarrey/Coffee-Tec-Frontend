@@ -1,0 +1,114 @@
+<div class="section-head">
+  <div><h1>Caja</h1><p class="muted">Apertura y corte de caja.</p></div>
+  <div class="actions">
+    <button class="secondary" (click)="load()" [disabled]="busy() || saving()">Actualizar</button>
+    @if (ready() && !myShift() && available().length) {
+      <button class="button" (click)="start('open')">Abrir turno</button>
+    }
+    @if (isAdmin()) { <button class="secondary" (click)="start('register')">Nueva caja</button> }
+  </div>
+</div>
+@if (error()) { <div class="notice danger" role="alert">{{ error() }}</div> }
+@if (success()) { <div class="notice good" role="status">{{ success() }}</div> }
+<section class="card cash-card">
+  <div class="cash-head">
+    <strong>{{ selected()?.fechaCierre ? 'Corte de caja' : 'Caja activa' }}</strong>
+    <span class="pill" [class.muted-pill]="!selected() || selected()?.fechaCierre">
+      {{ selected() ? (selected()?.fechaCierre ? 'Cerrada' : 'Abierta') : ready() ? 'Sin turno vigente' : 'Consultando…' }}
+    </span>
+  </div>
+  <div class="cash-body">
+    @if (detailBusy()) { <p role="status" class="muted">Consultando movimientos del turno…</p> }
+    @if (selected(); as shift) {
+      <div class="form-grid">
+        <div><p><b>{{ shift.caja }}</b> · Turno #{{ shift.idTurno }}</p>
+          <p>Responsable · {{ shift.responsable }}</p><p>Apertura · {{ dateTime(shift.fechaApertura) }}</p></div>
+        <div><p>Monto inicial · <b>{{ money(shift.saldoInicial) }}</b></p>
+          <p>Efectivo esperado · <b>{{ money(shift.saldoEsperado ?? 0) }}</b></p>
+          @if (shift.fechaCierre) {
+            <p>Cierre · {{ dateTime(shift.fechaCierre) }}</p>
+            @if (shift.saldoContado !== null) {
+              <p>Efectivo contado · {{ money(shift.saldoContado) }}</p><p>Diferencia · {{ money(shift.diferencia ?? 0) }}</p>
+            }
+          }
+        </div>
+      </div>
+      @if (!shift.fechaCierre) {
+        <div class="actions">
+          @if (supervisor()) { <button class="secondary" (click)="start('movement')" [disabled]="saving()">Registrar movimiento</button> }
+          <button class="button" (click)="start('close')" [disabled]="saving()">Cerrar turno</button>
+        </div>
+      }
+      <hr><h3>Resumen del turno por método de pago</h3>
+      <div class="metrics cash-metrics">
+        @for (method of methods; track method) {
+          <div class="card metric"><small>{{ label(method) }}</small><strong>{{ money(shift.porMetodo?.[method] ?? 0) }}</strong></div>
+        }
+      </div>
+      <hr><div class="section-head"><h3>Movimientos del turno</h3><div class="actions">
+        @for (method of filters; track method) {
+          <button class="tiny" [class.button]="filter() === method" [class.secondary]="filter() !== method"
+            (click)="filter.set(method)">{{ method ? label(method) : 'Todos' }}</button>
+        }
+      </div></div>
+      <div class="table-scroll"><table>
+        <thead><tr><th>Movimiento</th><th>Hora</th><th>Método de pago</th><th>Detalle</th><th>Monto</th></tr></thead>
+        <tbody>
+          @for (m of moves(); track m.idMovimientoCaja) {
+            <tr><td>{{ m.idMovimientoCaja }}</td><td>{{ dateTime(m.fechaHora) }}</td><td>{{ label(m.metodo) }}</td>
+              <td>{{ label(m.tipo) }} · {{ m.concepto }}</td><td>{{ money(m.monto) }}</td></tr>
+          } @empty { <tr><td colspan="5" class="empty">Sin movimientos para este filtro.</td></tr> }
+        </tbody>
+      </table></div>
+      <div class="related">
+        <a routerLink="/ventas" [queryParams]="{turno: shift.idTurno}">Ventas del turno</a>
+        <a routerLink="/pedidos" [queryParams]="{turno: shift.idTurno}">Pedidos del turno</a>
+        @if (supervisor()) { <a routerLink="/pagos">Pagos</a> }
+      </div>
+    } @else { <p class="muted">{{ busy() ? 'Consultando cajas…' : ready() ? 'Selecciona un turno o abre una caja disponible.' : 'Consulta de caja pendiente.' }}</p> }
+  </div>
+</section>
+<section class="card table-card operation-section">
+  <div class="cash-head"><h3>{{ supervisor() ? 'Turnos de caja' : 'Mis turnos' }}</h3></div>
+  <div class="table-scroll"><table>
+    <thead><tr><th>Caja</th><th>Responsable</th><th>Apertura</th><th>Estado</th><th>Acción</th></tr></thead>
+    <tbody>
+      @for (t of shifts(); track t.idTurno) {
+        <tr><td>{{ t.caja }}</td><td>{{ t.responsable }}</td><td>{{ dateTime(t.fechaApertura) }}</td>
+          <td>{{ t.fechaCierre ? 'Cerrada' : 'Abierta' }}</td>
+          <td><button class="secondary tiny" (click)="see(t.idTurno)" [disabled]="detailBusy()">Ver turno</button></td></tr>
+      } @empty { <tr><td class="empty" colspan="5">{{ busy() ? 'Consultando…' : ready() ? 'Sin turnos registrados.' : 'Historial sin verificar.' }}</td></tr> }
+    </tbody>
+  </table></div>
+  @if (more()) { <div class="pagination"><button class="secondary tiny" (click)="load(true)" [disabled]="busy()">Cargar anteriores</button></div> }
+</section>
+@if (form(); as action) {
+  <div class="overlay"><section class="modal" role="dialog" aria-modal="true" [attr.aria-label]="titles[action]">
+    <div class="section-head"><h2>{{ titles[action] }}</h2></div>
+    <form (ngSubmit)="submit(action)">
+      @if (formError()) { <p class="notice danger" role="alert">{{ formError() }}</p> }
+      <fieldset class="unstyled" [disabled]="saving()">
+        @if (action === 'register') {
+          <label>Nombre de la caja<input [(ngModel)]="concept" name="name" required maxlength="40"></label>
+        } @else {
+          @if (action === 'open') {
+            <label>Caja<select aria-label="Caja" [(ngModel)]="registerId" name="register" required>
+              <option [ngValue]="null">Seleccionar caja</option>
+              @for (r of available(); track r.idCaja) { <option [ngValue]="r.idCaja">{{ r.nombre }}</option> }
+            </select></label>
+          }
+          @if (action === 'movement') {
+            <label>Tipo de movimiento<select [(ngModel)]="kind" name="kind"><option value="ingreso">Ingreso</option><option value="egreso">Egreso</option></select></label>
+            <label>Concepto<input [(ngModel)]="concept" name="concept" required maxlength="40"></label>
+          }
+          <label>{{ amountLabels[action] }}<input type="number" min="0" step="0.01" [(ngModel)]="amount" name="amount" required></label>
+          @if (action === 'close') { <p>Efectivo esperado · {{ money(selected()?.saldoEsperado ?? 0) }}</p> }
+        }
+      </fieldset>
+      <div class="modal-actions">
+        <button type="button" class="secondary" (click)="form.set(null)" [disabled]="saving()">Cancelar</button>
+        <button class="button" [disabled]="saving() || !valid(action)">{{ saving() ? 'Guardando…' : 'Confirmar' }}</button>
+      </div>
+    </form>
+  </section></div>
+}

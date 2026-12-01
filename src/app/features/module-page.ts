@@ -1,56 +1,171 @@
-import { Component, inject, signal, computed, OnDestroy } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { HttpErrorResponse } from '@angular/common/http';
 import { Api, Row, message } from '../core/api';
 import { Auth } from '../core/auth';
-import { MODULES, Module, Field, recordPath, editableFields, makePayload } from '../core/modules';
-@Component({standalone:true,imports:[FormsModule,RouterLink],template:`
-<div class="section-head"><div><h1>{{title()}}</h1><p class="muted">{{subtitle()}}</p></div><div class="actions"><button class="secondary" (click)="load()" [disabled]="busy()">↻ Actualizar</button>@if(canWrite()){<button class="button" (click)="open('create')" [disabled]="busy()">+ {{newLabel()}}</button>}</div></div>
-@if(mod().restricted&&!loaded()&&!busy()){<div class="notice">Este módulo puede estar restringido por el backend. @if(mod().readOnly){La gestión de cuentas se realiza mediante <a routerLink="/usuarios">Administración de usuarios</a>.}</div>}
-@if(error()){<div class="notice danger" role="alert">{{error()}} @if(status()===401){<a routerLink="/login">Iniciar sesión</a>}</div>}
-@if(success()){<div class="notice good" role="status">{{success()}}</div>}
-@if(mod().path==='productos'||mod().path==='categorias'){<div class="metrics"><div class="card metric"><small>{{mod().label}} registrados</small><strong>{{loaded()?rows().length:'—'}}</strong></div></div>}
-@if(related().length){<div class="related">@for(r of related();track r.path){<a [routerLink]="r.path">{{r.label}}</a>}</div>}
-<div class="card table-card"><div class="toolbar"><input aria-label="Buscar registros" placeholder="Buscar en registros…" [ngModel]="search()" (ngModelChange)="search.set($event); page.set(1)">@if(mod().path==='productos'){<select aria-label="Estado" [ngModel]="filter()" (ngModelChange)="filter.set($event);page.set(1)"><option value="all">Todos los estados</option><option value="active">Activos</option><option value="inactive">Inactivos</option></select>}<span class="muted small">{{busy()?'Consultando…':loaded()?'Datos del servidor':'Sin datos verificados'}}</span></div>
-<div class="table-scroll"><table><thead><tr>@if(mod().path!=='productos'&&mod().path!=='categorias'){<th>ID</th>}@for(c of columns();track c){<th>{{label(c)}}</th>}<th>Acciones</th></tr></thead><tbody>@for(row of pageRows();track rowKey(row)){<tr>@if(mod().path!=='productos'&&mod().path!=='categorias'){<td class="muted">{{rowKey(row)}}</td>}@for(c of columns();track c){<td>@if(c==='idCliente'&&mod().path==='pedidos'){ {{personName(row[c],clientRows(),'idCliente')}} }@else if(c==='idEmpleado'&&mod().path==='pedidos'){ {{personName(row[c],employeeRows(),'idEmpleado')}} }@else if(c==='pedidoTotal'){ {{orderTotal(row)}} }@else if(c==='nombre'&&mod().path==='productos'){<div class="product-name">@if(image(row['urlImagen'])){<img [src]="image(row['urlImagen'])" alt="" (error)="hideImage($event)">}<div><b>{{row['nombre']}}</b><small>{{row['descripcion']||'Sin descripción'}}</small></div></div>}@else if(c==='idCategoria'&&mod().path==='productos'){ {{categoryName(row[c])}} }@else if(c==='activo'){<span class="pill" [class.muted-pill]="!row[c]">{{row[c]?'Activo':'Inactivo'}}</span>}@else{ {{format(c,row[c])}} }</td>}<td><div class="actions"><button class="tiny secondary" (click)="detail(row)" [disabled]="busy()" title="Ver detalle">Ver</button>@if(canWrite()){<button class="tiny secondary" (click)="open('edit',row)" [disabled]="busy()" title="Editar">✎</button><button class="tiny secondary" (click)="open('patch',row)" [disabled]="busy()" title="Actualización parcial">Parcial</button>@if(canDelete()){<button class="tiny danger-button" (click)="deleteTarget.set(row)" [disabled]="busy()" title="Eliminar">⌫</button>}}</div></td></tr>}@empty{<tr><td [attr.colspan]="columns().length+(mod().path==='productos'||mod().path==='categorias'?1:2)" class="empty">{{busy()?'Cargando desde el servidor…':loaded()?'No hay registros que coincidan.':'No hay datos verificados. Reintenta la consulta.'}}</td></tr>}</tbody></table></div><div class="pagination"><span>{{filtered().length}} resultados · Página {{page()}} de {{maxPage()}}</span><div class="actions"><button class="secondary tiny" (click)="page.set(page()-1)" [disabled]="page()<=1">Anterior</button><button class="secondary tiny" (click)="page.set(page()+1)" [disabled]="page()>=maxPage()">Siguiente</button></div></div></div>
-@if(selected()){<div class="overlay"><section class="modal" role="dialog" aria-modal="true"><div class="section-head"><h2>{{mod().path==='pedidos'?'Detalle del Pedido':'Detalle del registro'}} {{rowKey(selected()!)}}</h2><button class="secondary" (click)="selected.set(null)">X</button></div><div class="modal-body"><p class="muted small">{{detailNote()}}</p><dl>@for(k of safeKeys(selected()!);track k){<dt>{{label(k)}}</dt><dd>{{format(k, selected()![k])}}</dd>}</dl>@if(mod().path==='pedidos'){<h3>PRODUCTOS:</h3>@for(d of detailsFor(selected()!);track d['idDetallePedido']){<p>{{d['cantidad']}} × Producto #{{d['idProducto']}} · {{format('subtotal',d['subtotal'])}}</p>}@empty{<p class="muted">{{orderDetailsReady()?'No hay partidas.':'Partidas no disponibles.'}}</p>}<p><b>TOTAL: {{orderTotal(selected()!)}}</b></p>}</div></section></div>}
-@if(deleteTarget()){<div class="overlay"><section class="modal confirmar" role="dialog" aria-modal="true"><h2>¿Desea eliminar {{singular()}}?</h2><div class="confirm-actions"><button class="secondary" (click)="deleteTarget.set(null)">NO</button><button class="button" (click)="confirmDelete()">SI</button></div></section></div>}
-@if(mode()){<div class="overlay"><section class="modal" [class.product-form]="mod().path==='productos'" role="dialog" aria-modal="true" aria-label="Editar registro"><div class="section-head"><div><div class="eyebrow">{{mod().label}}</div><h2>{{mode()==='create'?'Agregar '+singular():mode()==='patch'?'Actualización parcial':'Editar '+singular()}}</h2></div><button class="secondary" (click)="close()" [disabled]="saving()">Cerrar</button></div><p class="muted small">Los cambios se enviarán al servidor real. No se guardan registros de forma simulada.</p>@if(mod().path==='productos'){<p class="notice small">Selecciona una categoría conocida. Si la API de categorías está bloqueada, se muestran únicamente los identificadores recuperados del catálogo. La imagen se guarda mediante URL, no mediante subida de archivos.</p>}@if(formError()){<div class="notice danger" role="alert">{{formError()}}</div>}<form (ngSubmit)="save()" #frm="ngForm"><div class="form-grid">@for(field of formFields();track field.key){<div class="field">@if(mode()==='patch'){<label class="check"><input type="checkbox" [ngModel]="chosen[field.key]" (ngModelChange)="chosen[field.key]=$event" [name]="'select_'+field.key"> Modificar {{field.label}}</label>}<label>{{field.label}}{{field.required?' *':''}}@if(field.key==='idCategoria'&&mod().path==='productos'){@if(categoryOptions().length){<select [name]="field.key" [(ngModel)]="values[field.key]" [disabled]="mode()==='patch'&&!chosen[field.key]"><option [ngValue]="''">Seleccionar Categoría</option>@for(c of categoryOptions();track c.id){<option [ngValue]="c.id">{{c.label}}</option>}</select>}@else{<input type="number" min="1" step="1" [name]="field.key" [(ngModel)]="values[field.key]">}}@else if(field.key==='descripcion'||field.key==='notas'){<textarea [name]="field.key" [(ngModel)]="values[field.key]" [disabled]="mode()==='patch'&&!chosen[field.key]"></textarea>}@else if(field.key==='urlImagen'){<input type="url" [name]="field.key" [(ngModel)]="values[field.key]" placeholder="https://...">@if(image(values[field.key])){<img class="image-preview" [src]="image(values[field.key])" alt="Vista previa" (error)="hideImage($event)">}<small class="muted">Este campo es opcional.</small>}@else{@switch(field.kind){@case('boolean'){<input class="original-check" type="checkbox" [name]="field.key" [(ngModel)]="values[field.key]" [disabled]="mode()==='patch'&&!chosen[field.key]">}@case('select'){<select [name]="field.key" [(ngModel)]="values[field.key]" [disabled]="mode()==='patch'&&!chosen[field.key]">@for(opt of (field.options || []);track opt){<option [ngValue]="opt">{{opt}}</option>}</select>}@default{<input [type]="inputType(field)" [name]="field.key" [(ngModel)]="values[field.key]" [attr.min]="field.min??null" [attr.maxlength]="field.max??null" [attr.step]="field.kind==='integer'?1:field.kind==='number'?'any':null" [disabled]="mode()==='patch'&&!chosen[field.key]">}}}</label></div>}</div><div class="modal-actions"><button type="button" class="secondary" (click)="close()" [disabled]="saving()">Cancelar</button><button class="button" [disabled]="saving()">{{saving()?'Guardando…':'Guardar cambios'}}</button></div></form></section></div>}
-`})
-export class ModulePage implements OnDestroy {
-  api=inject(Api);auth=inject(Auth);categoryRows=signal<Row[]>([]);clientRows=signal<Row[]>([]);employeeRows=signal<Row[]>([]);orderDetails=signal<Row[]>([]);orderDetailsReady=signal(false);deleteTarget=signal<Row|null>(null);route=inject(ActivatedRoute);mod=signal<Module>(MODULES[0]);rows=signal<Row[]>([]);busy=signal(false);loaded=signal(false);status=signal(0);error=signal('');success=signal('');search=signal('');filter=signal('all');page=signal(1);selected=signal<Row|null>(null);detailNote=signal('');mode=signal<'create'|'edit'|'patch'|null>(null);saving=signal(false);formError=signal('');values:Record<string,unknown>={};chosen:Record<string,boolean>={};editing:Row|null=null;generation=0;destroyed=false;
-  sub=this.route.data.subscribe(data=>{const mod=MODULES.find(m=>m.path===data['module']);if(!mod)return;this.mod.set(mod);this.search.set('');this.filter.set('all');this.mode.set(null);this.selected.set(null);this.deleteTarget.set(null);this.success.set('');void this.load();});
-  filtered=computed(()=>this.rows().filter(r=>{const text=this.safeKeys(r).map(k=>String(r[k]??'')).join(' ').toLowerCase();return text.includes(this.search().trim().toLowerCase())&&(this.filter()==='all'||(this.filter()==='active'?r['activo']===true:r['activo']===false));}));
-  maxPage=computed(()=>Math.max(1,Math.ceil(this.filtered().length/10)));pageRows=computed(()=>this.filtered().slice((this.page()-1)*10,this.page()*10));activeCount=computed(()=>this.rows().filter(x=>x['activo']===true).length);emptyStock=computed(()=>this.rows().filter(x=>Number(x['stock'])===0).length);
-  canWrite(){return this.loaded()&&!this.mod().readOnly&&(this.mod().path==='productos'?this.auth.canProduct:this.auth.rol==='admin');}
-  columns(){if(this.mod().path==='pedidos')return ['folio','idCliente','tipoServicio','estado','pedidoTotal','fechaHora','idEmpleado'];if(this.mod().path==='productos'&&this.auth.rol==='gerente')return ['idProducto','idCategoria','nombre','fechaCreacion'];return this.mod().columns;}
-  personName(v:unknown,rows:Row[],key:string){return rows.find(x=>x[key]===v)?.['nombre']??(v?'#'+v:'—');}
-  detailsFor(row:Row){return this.orderDetails().filter(x=>x['idPedido']===row['idPedido']);}
-  orderTotal(row:Row){return this.orderDetailsReady()?this.format('total',this.detailsFor(row).reduce((a,x)=>a+Number(x['subtotal']??(Number(x['cantidad'])*Number(x['precioUnitario']))),0)):'—';}
-  async confirmDelete(){const r=this.deleteTarget();this.deleteTarget.set(null);if(r)await this.remove(r);}
-  title(){return this.mod().path==='productos'&&this.auth.rol==='gerente'?'LISTA DE PRODUCTOS REGISTRADOS':this.mod().path==='cajas'?'Caja':this.mod().path==='insumos'?'Insumos':this.mod().label;}
-  subtitle(){return this.mod().path==='productos'?'Administra el catálogo disponible en la cafetería.':this.mod().path==='categorias'?'Organiza los productos disponibles en la cafetería.':this.mod().path==='cajas'?'Apertura y corte de caja.':'';}
-  singular(){return ({productos:'producto',categorias:'categoría',pedidos:'pedido',cajas:'caja',insumos:'insumo'} as Record<string,string>)[this.mod().path]||'registro';}
-  newLabel(){return this.mod().path==='categorias'?'Nueva categoría':'Nuevo '+this.singular();}
-  categoryOptions=computed(()=>{const rows=this.categoryRows();const ids=[...new Set([...this.rows().map(x=>Number(x['idCategoria'])),...rows.map(x=>Number(x['idCategoria']))])].filter(x=>Number.isSafeInteger(x)&&x>0);return ids.sort((a,b)=>a-b).map(id=>({id,label:this.categoryName(id)}));});
-  categoryName(v:unknown){const labels:Record<number,string>={2:'Bebidas calientes',3:'Bebidas frías',4:'Postres',5:'Alimentos'};return String(this.categoryRows().find(x=>Number(x['idCategoria'])===Number(v))?.['nombre']??labels[Number(v)]??('Categoría #'+v));}
-  image(v:unknown){return typeof v==='string'&&/^https?:\/\//i.test(v)?v:'';}
-  hideImage(e:Event){(e.target as HTMLImageElement).style.display='none';}
-  related(){const paths:Record<string,{path:string,label:string}[]>={pedidos:[{path:'/detalles-pedido',label:'Detalles de pedidos'}],ventas:[{path:'/detalles-venta',label:'Detalles de ventas'},{path:'/pagos',label:'Pagos'}],pagos:[{path:'/detalles-pago',label:'Detalles de pagos'}],cajas:[{path:'/caja',label:'Resumen de caja'},{path:'/movimientos-caja',label:'Movimientos de caja'}],insumos:[{path:'/inventario',label:'Desglose de inventario'},{path:'/proveedores',label:'Proveedores'},{path:'/detalle-insumo-producto',label:'Recetas'},{path:'/movimientos-inventario',label:'Movimientos de inventario'}]};return paths[this.mod().path]||[];}
-  canDelete(){return this.canWrite()&&!['ventas','detalles-venta','pagos','detalles-pago','cajas','movimientos-caja','movimientos-inventario','pedidos','detalles-pedido'].includes(this.mod().path);}
-  safeKeys(row:Row){return Object.keys(row).filter(k=>!/(contras|password|token|hash|secret)/i.test(k));}
-  sanitize(row:Row):Row{return Object.fromEntries(this.safeKeys(row).map(k=>[k,row[k]]));}
-  rowKey(row:Row){return this.mod().ids.map(k=>String(row[k]??'?')).join(' / ');}
-  label(k:string){if(k==='idCategoria'&&this.mod().path==='productos')return 'Categoría';if(this.mod().path==='pedidos'){const names:Record<string,string>={idCliente:'Cliente',idEmpleado:'Responsable',tipoServicio:'Tipo de servicio',pedidoTotal:'Total',fechaHora:'Hora'};if(names[k])return names[k];}return this.mod().fields.find(x=>x.key===k)?.label||k.replace(/([a-z])([A-Z])/g,'$1 $2').replace(/^./,c=>c.toUpperCase());}
-  format(k:string,v:unknown){if(v===null||v===undefined)return '—';if(typeof v==='boolean')return v?'Sí':'No';if(/precio|saldo|monto|total|descuento|impuesto/i.test(k)&&typeof v==='number')return v.toLocaleString('es-MX',{style:'currency',currency:'MXN'});if(typeof v==='object')return JSON.stringify(v);return String(v);}
-  async load(){const gen=++this.generation;this.busy.set(true);this.error.set('');this.loaded.set(false);this.status.set(0);this.rows.set([]);this.categoryRows.set([]);this.clientRows.set([]);this.employeeRows.set([]);this.orderDetails.set([]);this.orderDetailsReady.set(false);this.page.set(1);try{const r=await this.api.get<Row[]>('/'+this.mod().path,this.mod().path!=='productos');if(gen!==this.generation||this.destroyed)return;if(!Array.isArray(r))throw new Error('La respuesta no es una lista JSON');this.rows.set(r.map(x=>this.sanitize(x)));this.status.set(200);this.loaded.set(true);if(this.mod().path==='productos'){try{const c=await this.api.get<Row[]>('/categorias');if(gen===this.generation&&Array.isArray(c))this.categoryRows.set(c);}catch{}}if(this.mod().path==='pedidos'){const results=await Promise.allSettled([this.api.get<Row[]>('/clientes'),this.api.get<Row[]>('/empleados'),this.api.get<Row[]>('/detalles-pedido')]);if(gen===this.generation&&!this.destroyed){const [c,e,d]=results;if(c.status==='fulfilled'&&Array.isArray(c.value))this.clientRows.set(c.value);if(e.status==='fulfilled'&&Array.isArray(e.value))this.employeeRows.set(e.value);if(d.status==='fulfilled'&&Array.isArray(d.value)){this.orderDetails.set(d.value);this.orderDetailsReady.set(true);}}}}catch(e){if(gen!==this.generation||this.destroyed)return;this.status.set(e instanceof HttpErrorResponse?e.status:0);this.error.set(message(e));}finally{if(gen===this.generation&&!this.destroyed)this.busy.set(false);}}
-  async detail(row:Row){this.selected.set(row);this.detailNote.set('Registro del listado. Consultando detalle…');const gen=this.generation;try{const r=await this.api.get<Row>(recordPath(this.mod(),row));if(gen!==this.generation||this.destroyed)return;this.selected.set(this.sanitize(r));this.detailNote.set('Detalle obtenido por GET individual.');}catch(e){if(gen!==this.generation||this.destroyed)return;this.detailNote.set(message(e)+' · Se muestra únicamente el registro recibido en el listado.');}}
-  open(mode:'create'|'edit'|'patch',row:Row|null=null){if(!this.canWrite())return;this.mode.set(mode);this.editing=row;this.values={};this.chosen={};for(const f of this.formFields()){let v=row?.[f.key]??f.initial??'';if(f.kind==='datetime'&&typeof v==='string'&&v){const d=new Date(v);if(!Number.isNaN(d.getTime()))v=new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);}this.values[f.key]=v;this.chosen[f.key]=false;}this.formError.set('');}
-  close(){this.mode.set(null);this.editing=null;this.formError.set('');}
-  formFields(){let fields=editableFields(this.mod(),this.mode()!=='create');if(this.mode()==='patch'&&this.mod().path==='productos')fields=fields.filter(f=>['nombre','precio','stock'].includes(f.key));return fields;}
-  inputType(f:Field){return f.kind==='datetime'?'datetime-local':f.kind==='integer'?'number':f.kind;}
-  async save(){if(!this.canWrite()||this.saving())return;this.formError.set('');try{const mode=this.mode();const fields=this.formFields().filter(f=>mode!=='patch'||this.chosen[f.key]);if(!fields.length)throw new Error('Selecciona al menos un campo.');const body=makePayload(fields,this.values);const path=mode==='create'?'/'+this.mod().path:recordPath(this.mod(),this.editing!);this.saving.set(true);await this.api.call(mode==='create'?'POST':mode==='patch'?'PATCH':'PUT',path,body);this.close();this.selected.set(null);this.success.set('Operación confirmada por el servidor.');await this.load();}catch(e){this.formError.set(message(e));}finally{this.saving.set(false);}}
-  async remove(row:Row){if(!this.canDelete()||this.busy())return;this.busy.set(true);this.error.set('');this.success.set('');try{await this.api.call('DELETE',recordPath(this.mod(),row));this.selected.set(null);this.success.set('El servidor confirmó la eliminación.');await this.load();}catch(e){this.error.set(message(e));}finally{this.busy.set(false);}}
-  ngOnDestroy(){this.destroyed=true;this.sub.unsubscribe();this.generation++;}
+import { MODULES, editableFields, makePayload, recordPath } from '../core/modules';
+import { Choice, Operations, dateTime, label, money } from '../core/operation';
+import { may } from '../core/permissions';
+
+const LOOKUP: Record<string, string> = {
+  idCategoria: 'categorias', idProducto: 'productos', idInsumo: 'insumos', idProveedor: 'proveedores',
+};
+const RELATED: Record<string, {path: string; label: string}[]> = {
+  insumos: [{path: '/inventario', label: 'Desglose de inventario'}, {path: '/proveedores', label: 'Proveedores'},
+    {path: '/detalle-insumo-producto', label: 'Recetas'}, {path: '/movimientos-inventario', label: 'Movimientos'}],
+  pagos: [{path: '/detalles-pago', label: 'Detalles de pagos'}, {path: '/ventas', label: 'Ventas'}],
+  cajas: [{path: '/caja', label: 'Turnos y cortes de caja'}],
+  'movimientos-inventario': [{path: '/inventario', label: 'Desglose de inventario'}],
+};
+
+@Component({standalone: true, imports: [FormsModule, RouterLink], templateUrl: './module-page.html'})
+export class ModulePage implements OnInit {
+  private api = inject(Api);
+  private operations = inject(Operations);
+  private auth = inject(Auth);
+  private route = inject(ActivatedRoute);
+  readonly mod = MODULES.find(m => m.path === this.route.snapshot.data['module'])!;
+  readonly isCatalog = ['productos', 'categorias'].includes(this.mod.path);
+  readonly related = RELATED[this.mod.path] ?? [];
+  readonly columns = this.mod.path === 'clientes' && this.auth.rol === 'empleado'
+    ? ['nombre', 'activo'] : this.mod.path === 'productos' && this.auth.rol === 'gerente'
+    ? ['idProducto', 'idCategoria', 'nombre', 'fechaCreacion'] : this.mod.columns;
+
+  rows = signal<Row[]>([]);
+  lookups = signal<Record<string, Row[]>>({});
+  busy = signal(false);
+  loaded = signal(false);
+  detailBusy = signal(false);
+  saving = signal(false);
+  mode = signal<'create' | 'edit' | null>(null);
+  deleteTarget = signal<Row | null>(null);
+  selected = signal<Row | null>(null);
+  error = signal('');
+  success = signal('');
+  formError = signal('');
+  search = signal('');
+  filter = signal('all');
+  page = signal(1);
+  values: Row = {};
+  private editing: Row | null = null;
+  label = label;
+  filtered = computed(() => {
+    const text = this.search().trim().toLowerCase();
+    return this.rows().filter(row => this.safeKeys(row).some(k => this.format(k, row[k]).toLowerCase().includes(text))
+      && (this.filter() === 'all' || (this.filter() === 'active') === (row['activo'] === true)));
+  });
+  maxPage = computed(() => Math.max(1, Math.ceil(this.filtered().length / 10)));
+  pageRows = computed(() => this.filtered().slice((this.page() - 1) * 10, this.page() * 10));
+
+  async ngOnInit() {
+    await this.load();
+    if (this.route.snapshot.data['new']) this.open('create');
+  }
+  allow(action: 'create' | 'update' | 'delete') { return may(this.auth.rol, this.mod.path, action); }
+  title() { return this.mod.path === 'productos' && this.auth.rol === 'gerente' ? 'LISTA DE PRODUCTOS REGISTRADOS' : this.mod.label; }
+  singular() {
+    const names: Record<string, string> = {
+      productos: 'producto', categorias: 'categoría', clientes: 'cliente', empleados: 'empleado',
+      proveedores: 'proveedor', insumos: 'insumo', 'detalle-insumo-producto': 'receta',
+      'movimientos-inventario': 'movimiento',
+    };
+    return names[this.mod.path] ?? 'registro';
+  }
+  newLabel() { return '+ ' + (['categorias', 'detalle-insumo-producto'].includes(this.mod.path) ? 'Nueva ' : 'Nuevo ') + this.singular(); }
+  textLimit(key: string) { return ['nombre', 'correo', 'puesto', 'motivo', 'tipo'].includes(key) ? 40 : null; }
+  lookupPath(key: string) { return LOOKUP[key]; }
+  options(key: string): Choice[] {
+    return (this.lookups()[key] ?? []).filter(row => row['activo'] !== false || row[key] === this.values[key])
+      .map(row => ({id: Number(row[key]), name: String(row['nombre'])}));
+  }
+  image(value: unknown) { return typeof value === 'string' && /^https?:\/\/[^\s]+$/i.test(value) ? value : ''; }
+  hideImage(event: Event) { (event.target as HTMLImageElement).hidden = true; }
+  safeKeys(row: Row) { return Object.keys(row).filter(k => !/(contras|password|token|hash|secret)/i.test(k)); }
+  rowKey(row: Row) { return this.mod.ids.map(k => String(row[k])).join(' / '); }
+  fieldLabel(k: string) {
+    const names: Record<string, string> = {idCategoria: 'Categoría', idProveedor: 'Proveedor', idProducto: 'Producto',
+      idInsumo: 'Insumo', stockActual: 'Stock actual', fechaHora: 'Fecha y hora', fechaCreacion: 'Fecha de registro'};
+    return this.mod.fields.find(f => f.key === k)?.label ?? names[k]
+      ?? k.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, c => c.toUpperCase());
+  }
+  format(k: string, value: unknown): string {
+    if (value == null) return '—';
+    if (typeof value === 'boolean') return value ? 'Sí' : 'No';
+    if (LOOKUP[k] && LOOKUP[k] !== this.mod.path) return String(this.lookups()[k]?.find(x => x[k] === value)?.['nombre'] ?? value);
+    if (typeof value === 'number' && /precio|saldo|monto|subtotal|total|descuento|impuesto/i.test(k)) return money(value);
+    if (typeof value === 'string' && /^fecha/.test(k) && value.includes('T')) return dateTime(value);
+    return label(String(value));
+  }
+  formFields() { return editableFields(this.mod, this.mode() === 'edit'); }
+  get path() { return this.mod.path === 'clientes' && this.auth.rol === 'empleado' ? '/operacion/clientes' : '/' + this.mod.path; }
+
+  async load() {
+    this.busy.set(true);
+    this.error.set('');
+    try {
+      const rows = await this.api.get<Row[]>(this.path);
+      this.rows.set(rows);
+      this.loaded.set(true);
+      const keys = Array.from(new Set([...this.mod.fields.map(f => f.key), ...this.columns].filter(k => LOOKUP[k])));
+      const related = await Promise.allSettled(keys.map(k => this.api.get<Row[]>('/' + LOOKUP[k])));
+      this.lookups.set(Object.fromEntries(keys.flatMap((k, i) => {
+        const result = related[i];
+        return result.status === 'fulfilled' ? [[k, result.value]] : [];
+      })));
+      if (related.some(result => result.status === 'rejected')) this.error.set('No se pudieron cargar todos los selectores. Actualiza el listado.');
+      this.page.set(1);
+    } catch (error) { this.loaded.set(false); this.error.set(message(error)); }
+    finally { this.busy.set(false); }
+  }
+  async detail(row: Row) {
+    if (this.path === '/operacion/clientes') { this.selected.set(row); return; }
+    this.detailBusy.set(true);
+    try { this.selected.set(await this.api.get<Row>(recordPath(this.mod, row))); }
+    catch (error) { this.error.set(message(error)); }
+    finally { this.detailBusy.set(false); }
+  }
+  open(mode: 'create' | 'edit', row: Row | null = null) {
+    if (!this.allow(mode === 'create' ? 'create' : 'update')) return;
+    this.mode.set(mode);
+    this.editing = row;
+    this.formError.set('');
+    this.values = Object.fromEntries(this.formFields().map(f => [f.key,
+      row?.[f.key] ?? f.initial ?? (f.kind === 'date' ? new Date().toLocaleDateString('en-CA') : '')]));
+  }
+  close() { this.mode.set(null); this.editing = null; }
+  async save() {
+    const mode = this.mode();
+    if (!mode || this.saving() || !this.allow(mode === 'create' ? 'create' : 'update')) return;
+    this.saving.set(true);
+    this.formError.set('');
+    this.success.set('');
+    try {
+      const body = makePayload(this.formFields(), this.values);
+      if (this.mod.path === 'productos' && this.editing) body['stockEsperado'] = this.editing['stock'];
+      if (this.mod.path === 'movimientos-inventario') {
+        if (!window.confirm('¿Registrar el movimiento de inventario?')) return;
+        await this.operations.post('/inventario/movimientos', body);
+      } else {
+        const path = this.editing ? recordPath(this.mod, this.editing) : '/' + this.mod.path;
+        await this.api.call(this.editing ? 'PUT' : 'POST', path, body);
+      }
+      this.close();
+      this.success.set('Registro guardado.');
+      await this.load();
+    } catch (error) { this.formError.set(message(error)); }
+    finally { this.saving.set(false); }
+  }
+  async remove(row: Row) {
+    if (this.saving() || !this.allow('delete')) return;
+    this.saving.set(true);
+    this.error.set('');
+    this.success.set('');
+    try {
+      await this.api.call('DELETE', recordPath(this.mod, row));
+      this.success.set('Registro eliminado.');
+      this.deleteTarget.set(null);
+      await this.load();
+    } catch (error) { this.deleteTarget.set(null); this.error.set(message(error)); }
+    finally { this.saving.set(false); }
+  }
 }

@@ -1,6 +1,86 @@
-import { Component, inject, signal, computed, OnInit } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
-import { Api, Row, message } from '../core/api';
-@Component({standalone:true,imports:[FormsModule,RouterLink],template:`@if(!formOpen()){<div class="section-head"><div><h1>Usuarios registrados</h1></div><div class="actions"><button class="secondary" (click)="load()" [disabled]="busy()">↻ Actualizar</button><button class="button" (click)="formOpen.set(true)" [disabled]="busy()">+ Nuevo usuario</button></div></div>@if(error()){<div class="notice danger" role="alert">{{error()}}</div>}@if(success()){<div class="notice good">{{success()}}</div>}<div class="card table-card"><div class="toolbar"><input aria-label="Buscar usuarios" placeholder="Buscar nombre, correo o rol" [ngModel]="search()" (ngModelChange)="search.set($event)"><select aria-label="Filtrar rol" [ngModel]="roleFilter()" (ngModelChange)="roleFilter.set($event)"><option value="">Todos los roles</option><option value="administrador">Administrador</option><option value="gerente">Gerente</option><option value="empleado">Empleado</option></select></div><div class="metrics user-metrics">@for(r of stats();track r.label){<div class="card metric"><small>{{r.label}}</small><strong>{{loaded()?r.count:'—'}}</strong></div>}</div><div class="table-scroll"><table><thead><tr><th>Usuario</th><th>Correo Electrónico</th><th>Rol</th><th>Fecha de Registro</th><th>Estado</th></tr></thead><tbody>@for(u of filtered();track u['idUsuario']){<tr><td><div class="product-name"><span class="avatar">{{initial(u['nombre'])}}</span><div><b>{{u['nombre']}}</b><small>{{u['usuario']}}</small></div></div></td><td>{{u['correo']}}</td><td><span class="role-tag">{{u['rol']}}</span></td><td>{{u['fecha']}}</td><td><span class="pill" [class.muted-pill]="!u['activo']">{{u['activo']?'Activo':'Inactivo'}}</span></td></tr>}@empty{<tr><td colspan="5" class="empty">{{busy()?'Consultando…':'Sin resultados verificados'}}</td></tr>}</tbody></table></div></div><p class="muted small">La API administrativa permite listar y registrar usuarios; no expone edición, borrado ni recuperación de cuentas. No se mostrarán contraseñas ni hashes.</p>} @else {<h1>Creación de usuarios</h1><section class="original-form"><form (ngSubmit)="save()" #frm="ngForm"><div class="form-grid"><label>Nombre<input name="nombre" [(ngModel)]="data.nombre" required maxlength="40"></label><label>Usuario<input name="usuario" [(ngModel)]="data.usuario" required minlength="3" maxlength="40" pattern="[A-Za-z0-9._-]+"></label><label>Correo<input name="correo" type="email" [(ngModel)]="data.correo" required email maxlength="40"></label><label>Rol<select name="rol" [(ngModel)]="data.rol" required><option value="empleado">Empleado</option><option value="gerente">Gerente</option></select></label><label>Contraseña temporal<input name="contrasena" type="password" autocomplete="new-password" [(ngModel)]="data.contrasena" required minlength="12"></label></div><p class="notice">El usuario deberá cambiar la contraseña en el primer acceso. No se permite crear administradores desde esta API.</p>@if(formError()){<div class="notice danger">{{formError()}}</div>}<div class="modal-actions"><button type="button" class="secondary" (click)="close()" [disabled]="saving()">Cancelar</button><button class="button" [disabled]="frm.invalid||saving()">{{saving()?'Guardando…':'Guardar'}}</button></div></form></section>}`})
-export class AdminUsers implements OnInit{api=inject(Api);rows=signal<Row[]>([]);search=signal('');loaded=signal(false);roleFilter=signal('');initial(v:unknown){return String(v||'U').slice(0,1).toUpperCase();}stats=computed(()=>[{label:'Usuarios registrados',count:this.rows().length},{label:'Administradores',count:this.rows().filter(x=>['admin','administrador'].includes(String(x['rol']))).length},{label:'Gerentes',count:this.rows().filter(x=>x['rol']==='gerente').length},{label:'Empleados',count:this.rows().filter(x=>x['rol']==='empleado').length}]);busy=signal(false);saving=signal(false);error=signal('');success=signal('');formError=signal('');formOpen=signal(false);data={nombre:'',usuario:'',correo:'',contrasena:'',rol:'empleado'};filtered=computed(()=>this.rows().filter(r=>(!this.roleFilter()||r['rol']===this.roleFilter()||(this.roleFilter()==='administrador'&&r['rol']==='admin'))&&['nombre','usuario','correo','rol'].some(k=>String(r[k]??'').toLowerCase().includes(this.search().toLowerCase()))));ngOnInit(){void this.load();}async load(){this.busy.set(true);this.loaded.set(false);this.error.set('');try{const r=await this.api.get<Row[]>('/admin/usuarios');if(!Array.isArray(r))throw new Error('Respuesta inválida');this.rows.set(r.map(x=>Object.fromEntries(['idUsuario','nombre','usuario','correo','rol','activo','debeCambiarClave','fecha'].map(k=>[k,x[k]]))));this.loaded.set(true);}catch(e){this.rows.set([]);this.error.set(message(e));}finally{this.busy.set(false);}}close(){this.formOpen.set(false);this.formError.set('');this.data={nombre:'',usuario:'',correo:'',contrasena:'',rol:'empleado'};}async save(){if(this.saving())return;const size=new TextEncoder().encode(this.data.contrasena).length;if(size<12||size>72){this.formError.set('La contraseña debe tener 12 a 72 bytes.');return;}if(!window.confirm('¿Registrar esta cuenta en el servidor real?'))return;this.saving.set(true);this.formError.set('');this.success.set('');try{const r=await this.api.call<Row>('POST','/admin/usuarios',{nombre:this.data.nombre.trim(),usuario:this.data.usuario.trim(),correo:this.data.correo.trim().toLowerCase(),contrasena:this.data.contrasena,rol:this.data.rol});this.close();this.success.set('Usuario registrado. ID: '+String(r['idUsuario']??'confirmado'));await this.load();}catch(e){this.formError.set(message(e));}finally{this.saving.set(false);}}}
+import { ActivatedRoute } from '@angular/router';
+import { Api, message } from '../core/api';
+import { dateTime } from '../core/operation';
+
+interface Account {
+  idUsuario: number; nombre: string; usuario: string; correo: string; rol: string;
+  activo: boolean; debeCambiarClave: boolean; fecha: string;
+}
+
+@Component({standalone: true, imports: [FormsModule], templateUrl: './admin-users.html'})
+export class AdminUsers implements OnInit {
+  private api = inject(Api);
+  private route = inject(ActivatedRoute);
+  rows = signal<Account[]>([]);
+  search = signal('');
+  roleFilter = signal('');
+  loaded = signal(false);
+  busy = signal(false);
+  saving = signal(false);
+  error = signal('');
+  success = signal('');
+  formError = signal('');
+  mode = signal<'new' | 'edit' | 'reset' | null>(null);
+  formOpen = computed(() => this.mode() !== null);
+  stats = computed(() => [
+    {label: 'Usuarios registrados', count: this.rows().length},
+    {label: 'Administradores', count: this.rows().filter(x => !this.managed(x)).length},
+    {label: 'Gerentes', count: this.rows().filter(x => x.rol === 'gerente').length},
+    {label: 'Empleados', count: this.rows().filter(x => x.rol === 'empleado').length},
+  ]);
+  filtered = computed(() => this.rows().filter(x => (!this.roleFilter() || x.rol === this.roleFilter())
+    && [x.nombre, x.usuario, x.correo].some(v => v.toLowerCase().includes(this.search().trim().toLowerCase()))));
+  dateTime = dateTime;
+  data = this.blank();
+  private id: number | null = null;
+
+  ngOnInit() {
+    if (this.route.snapshot.data['new']) this.open('new');
+    void this.load();
+  }
+  title() { return this.mode() === 'new' ? 'Creación de usuarios' : this.mode() === 'edit' ? 'Editar usuario' : 'Restablecer contraseña'; }
+  managed(row: Account) { return ['empleado', 'gerente'].includes(row.rol); }
+  blank() { return {nombre: '', usuario: '', correo: '', rol: 'empleado', activo: true, contrasena: ''}; }
+
+  open(mode: 'new' | 'edit' | 'reset', row?: Account) {
+    this.mode.set(mode);
+    this.data = row ? {...row, contrasena: ''} : this.blank();
+    this.id = row?.idUsuario ?? null;
+    this.formError.set('');
+  }
+  close() { this.mode.set(null); this.data = this.blank(); this.id = null; this.formError.set(''); }
+
+  async load() {
+    this.busy.set(true);
+    this.error.set('');
+    try {
+      this.rows.set(await this.api.get<Account[]>('/admin/usuarios'));
+      this.loaded.set(true);
+    } catch (error) { this.error.set(message(error)); this.loaded.set(false); }
+    finally { this.busy.set(false); }
+  }
+  async save() {
+    const mode = this.mode();
+    if (!mode || this.saving()) return;
+    const {nombre, usuario, correo, rol, activo, contrasena} = this.data;
+    if (mode !== 'edit' && (contrasena.length < 12 || new TextEncoder().encode(contrasena).length > 72)) {
+      this.formError.set('Usa al menos 12 caracteres y hasta 72 bytes.');
+      return;
+    }
+    if (!window.confirm('¿Confirmar el cambio en la cuenta?')) return;
+    this.formError.set('');
+    this.success.set('');
+    this.saving.set(true);
+    try {
+      const profile = {nombre: nombre.trim(), usuario: usuario.trim(), correo: correo.trim().toLowerCase(), rol};
+      const path = '/admin/usuarios' + (mode === 'new' ? '' : '/' + this.id + (mode === 'edit' ? '/perfil' : '/clave'));
+      await this.api.call('POST', path, mode === 'reset' ? {contrasena} : mode === 'edit' ? {...profile, activo} : {...profile, contrasena});
+      this.close();
+      this.success.set(mode === 'new' ? 'Usuario registrado.' : mode === 'edit' ? 'Cuenta actualizada.' : 'Contraseña temporal registrada.');
+      await this.load();
+    } catch (error) { this.formError.set(message(error)); }
+    finally { this.saving.set(false); }
+  }
+}

@@ -1,0 +1,49 @@
+@if (error()) { <div class="notice danger" role="alert">{{ error() }}</div> }
+@if (auth.rol === 'empleado') {
+  <h1>PANEL DE TRABAJO</h1>
+  <div class="accesos">@for (a of shortcuts; track a.route) {
+    <a class="acceso" [routerLink]="a.route"><span class="ico">{{ a.icon }}</span>
+      <div><strong>{{ a.label }}</strong><small>{{ a.desc }}</small></div><span>→</span></a>
+  }</div>
+} @else {
+  <h1>Ventas</h1>
+  <div class="graficas">
+    <section><h2>Ventas Semanales</h2><div class="grafica-card">
+      @if (report(); as data) {
+        <svg viewBox="0 0 420 220" role="img" aria-label="Ventas de los últimos siete días">
+          <path d="M35 10 V180 H410" fill="none" stroke="#dcd1c1"/>
+          <polyline [attr.points]="line()" fill="none" stroke="#a8691f" stroke-width="2"/>
+          @for (d of data.dias; track d.fecha; let i = $index) {
+            <circle [attr.cx]="58 + i * 52" [attr.cy]="180 - height(d.importe)" r="3.5" fill="#fff" stroke="#a8691f" stroke-width="2"/>
+            <text [attr.x]="58 + i * 52" y="199" font-size="10" text-anchor="middle">{{ weekday(d.fecha) }}</text>
+            <text [attr.x]="58 + i * 52" [attr.y]="174 - height(d.importe)" font-size="9" text-anchor="middle">{{ money(d.importe) }}</text>
+          }
+        </svg><p class="muted small">Ventas pagadas · últimos 7 días</p>
+      } @else { <p class="muted">{{ busy() ? 'Consultando ventas…' : 'Ventas pendientes de consulta.' }}</p> }
+    </div></section>
+    <section><h2>Ventas Por Categoría</h2><div class="grafica-card">
+      @if (total() > 0) {
+        <div class="dona" [style.background]="gradient()"><div class="centro"><small>Total de partidas</small><strong>{{ money(total()) }}</strong></div></div>
+        <div class="chart-legend">@for (c of report()?.categorias; track c.categoria; let i = $index) {
+          <span><i [style.background]="colors[i % colors.length]"></i>{{ c.categoria }}</span>
+        }</div>
+      } @else { <p class="muted">{{ busy() ? 'Consultando partidas…' : report() ? 'Sin partidas pagadas en el periodo.' : 'Consulta pendiente.' }}</p> }
+    </div></section>
+  </div>
+}
+@if (auth.rol !== 'admin') {
+  <div class="card table-card tabla-recientes"><div class="table-scroll"><table>
+    <caption>PEDIDOS RECIENTES</caption>
+    <thead><tr><th>Folio</th><th>Cliente</th><th>Estado</th><th>Fecha</th></tr></thead>
+    <tbody>@for (r of orders(); track r.idPedido) {
+      <tr><td>{{ r.folio }}</td><td>{{ r.cliente || 'Público general' }}</td>
+        <td>{{ label(r.estado) }}</td><td>{{ dateTime(r.fechaHora) }}</td></tr>
+    } @empty { <tr><td colspan="4" class="empty">{{ busy() ? 'Consultando…' : orders() ? 'Sin pedidos.' : 'Consulta pendiente.' }}</td></tr> }</tbody>
+  </table></div></div>
+  <a routerLink="/pedidos" class="secondary">VER TODOS LOS PEDIDOS</a>
+}
+<div class="related">
+  @if (auth.rol !== 'empleado') { <a routerLink="/reportes">Reportes</a><a routerLink="/ventas">Ventas</a><a routerLink="/inventario">Inventario</a> }
+  @else { <a routerLink="/clientes">Registrar cliente</a> }
+  <button class="secondary" (click)="load()" [disabled]="busy()">Actualizar</button>
+</div>

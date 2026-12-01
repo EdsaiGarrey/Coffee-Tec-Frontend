@@ -1,0 +1,29 @@
+<div class="overlay print-overlay">
+  <section class="modal comprobante" role="dialog" aria-modal="true" aria-label="Comprobante de venta">
+    <div class="section-head"><h2>Comprobante de venta</h2><button class="secondary" (click)="closed.emit()">Cerrar</button></div>
+    <div class="modal-body">
+      <h3>Coffee Tec · {{ sale().folio }}</h3>
+      <p>{{ dateTime(sale().fechaHora) }} · {{ label(sale().estado) }}</p>
+      <p>Atendió {{ sale().responsable || '—' }} · {{ sale().caja || 'Sin caja asociada' }}</p>
+      <p>Cliente {{ sale().cliente || 'Público general' }}</p>
+      <div class="table-scroll"><table>
+        <thead><tr><th>Producto</th><th>Cantidad</th><th>Importe</th></tr></thead>
+        <tbody>
+          @for (item of sale().partidas; track item.idPartida) {
+            <tr><td>{{ item.nombre }}</td><td>{{ item.cantidad }} × {{ money(item.precioUnitario) }}</td>
+              <td>{{ money(item.subtotal) }}</td></tr>
+          } @empty { <tr><td colspan="3" class="empty">Sin partidas registradas.</td></tr> }
+        </tbody>
+      </table></div>
+      <p><b>Total {{ money(sale().total) }} MXN</b></p>
+      @for (pago of sale().pagos; track pago.idDetallePago) {
+        <p>{{ label(pago.metodo) }} · {{ money(pago.monto) }} @if (pago.referencia) { · {{ pago.referencia }} }</p>
+      }
+      @if (sale().efectivoRecibido !== null) {
+        <p>Recibido {{ money(sale().efectivoRecibido!) }} · Cambio {{ money(sale().cambio ?? 0) }}</p>
+      }
+      @if (sale().cancelacion; as cancelacion) { <p>Motivo de cancelación · {{ cancelacion.motivo }}</p> }
+      <div class="modal-actions"><button class="button" (click)="print()">Imprimir comprobante</button></div>
+    </div>
+  </section>
+</div>

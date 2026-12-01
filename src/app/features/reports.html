@@ -1,0 +1,39 @@
+<div class="section-head"><h1>Reportes de ventas</h1>
+  @if (report(); as result) { <button class="secondary" (click)="download(result)" [disabled]="busy()">Descargar ventas CSV</button> }
+</div>
+<form class="toolbar" (ngSubmit)="load()">
+  <label>Desde<input type="date" name="from" [(ngModel)]="from" required></label>
+  <label>Hasta<input type="date" name="to" [(ngModel)]="to" required></label>
+  <button class="button" [disabled]="busy() || !from || !to || from > to">{{ busy() ? 'Consultando…' : 'Consultar periodo' }}</button>
+</form>
+@if (error()) { <p class="notice danger" role="alert">{{ error() }}</p> }
+@if (report(); as result) {
+  <p class="muted">{{ result.desde }} al {{ result.hasta }} · Hora de Oaxaca</p>
+  <div class="metrics">
+    <div class="card metric"><small>Ventas pagadas</small><strong>{{ totals().count }}</strong></div>
+    <div class="card metric"><small>Importe de ventas pagadas</small><strong>{{ money(totals().cents / 100) }}</strong></div>
+  </div>
+  <section class="card table-card operation-section"><div class="cash-head"><h2>Ventas por día</h2></div>
+    <div class="table-scroll"><table><thead><tr><th>Fecha</th><th>Ventas</th><th>Importe</th></tr></thead><tbody>
+      @for (day of result.dias; track day.fecha) {
+        <tr><td>{{ day.fecha }}</td><td>{{ day.ventas }}</td><td>{{ money(day.importe) }}</td></tr>
+      }
+    </tbody></table></div>
+  </section>
+  <div class="form-grid operation-section">
+    <section class="card table-card"><div class="cash-head"><h2>Por categoría</h2></div>
+      <div class="table-scroll"><table><thead><tr><th>Categoría</th><th>Unidades</th><th>Importe</th></tr></thead><tbody>
+        @for (cat of result.categorias; track cat.categoria) {
+          <tr><td>{{ cat.categoria }}</td><td>{{ cat.unidades }}</td><td>{{ money(cat.importe) }}</td></tr>
+        } @empty { <tr><td colspan="3" class="empty">Sin partidas en este periodo.</td></tr> }
+      </tbody></table></div>
+    </section>
+    <section class="card table-card"><div class="cash-head"><h2>Por método de pago</h2></div>
+      <div class="table-scroll"><table><thead><tr><th>Método</th><th>Importe</th></tr></thead><tbody>
+        @for (pay of result.metodos; track pay.metodo) {
+          <tr><td>{{ label(pay.metodo) }}</td><td>{{ money(pay.importe) }}</td></tr>
+        } @empty { <tr><td colspan="2" class="empty">Sin cobros en este periodo.</td></tr> }
+      </tbody></table></div>
+    </section>
+  </div>
+}

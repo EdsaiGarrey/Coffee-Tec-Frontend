@@ -1,0 +1,100 @@
+<div class="section-head"><h1>Pedidos</h1><div class="actions">
+  <button class="secondary" (click)="load()" [disabled]="busy()">Actualizar</button>
+  <a class="button" routerLink="/pedidos/nuevo">+ Nuevo pedido</a>
+</div></div>
+@if (turno) { <div class="related"><a routerLink="/pedidos">Ver todos los pedidos disponibles</a><a routerLink="/caja">Volver a caja</a></div> }
+@if (error()) { <div class="notice danger" role="alert">{{ error() }}</div> }
+<div class="card table-card">
+  <div class="toolbar"><input type="search" aria-label="Buscar pedido" placeholder="Buscar folio o cliente"
+    [ngModel]="search()" (ngModelChange)="search.set($event)"></div>
+  <div class="table-scroll"><table>
+    <thead><tr><th>Folio</th><th>Cliente</th><th>Tipo de servicio</th><th>Estado</th><th>Total</th>
+      <th>Hora</th><th>Responsable</th><th>Acciones</th></tr></thead>
+    <tbody>
+      @for (r of filtered(); track r.idPedido) {
+        <tr><td>{{ r.folio }}</td><td>{{ r.cliente || 'Público general' }}</td><td>{{ label(r.tipoServicio) }}</td>
+          <td><span class="pill" [class.muted-pill]="r.estado === 'cancelado'">{{ label(r.estado) }}</span></td>
+          <td>{{ money(r.total) }}</td><td>{{ dateTime(r.fechaHora) }}</td><td>{{ r.responsable || '—' }}</td>
+          <td><button class="secondary tiny" [disabled]="detailLoading()" (click)="open(r.idPedido)">Ver detalle</button></td>
+        </tr>
+      } @empty { <tr><td colspan="8" class="empty">{{ busy() ? 'Consultando pedidos…' : error() ? 'Pedidos sin verificar.' : 'Sin pedidos para esta consulta.' }}</td></tr> }
+    </tbody>
+  </table></div>
+  @if (more()) { <div class="pagination"><button class="secondary tiny" (click)="load(true)" [disabled]="busy()">Cargar anteriores</button></div> }
+</div>
+@if (detail(); as order) {
+  <div class="overlay"><section class="modal" role="dialog" aria-modal="true" aria-label="Detalle del pedido">
+    <div class="section-head"><h2>{{ mode() === 'edit' ? 'Editar pedido' : 'Detalle del Pedido' }}</h2>
+      <button class="secondary" [disabled]="saving()" (click)="close()">Cerrar</button></div>
+    <div class="modal-body">
+      @if (feedback()) { <p class="notice good" role="status">{{ feedback() }}</p> }
+      @if (formError()) { <p class="notice danger" role="alert">{{ formError() }}</p> }
+      <dl><dt>Folio</dt><dd>{{ order.folio }}</dd><dt>Cliente</dt><dd>{{ order.cliente || 'Público general' }}</dd>
+        <dt>Hora</dt><dd>{{ dateTime(order.fechaHora) }}</dd><dt>Responsable</dt><dd>{{ order.responsable || '—' }}</dd>
+        <dt>Servicio</dt><dd>{{ label(order.tipoServicio) }}</dd><dt>Estado</dt><dd>{{ label(order.estado) }}</dd>
+        @if (order.estadoVenta) { <dt>Cobro</dt><dd>{{ label(order.estadoVenta) }}</dd> }
+        @if (order.notas) { <dt>Notas</dt><dd>{{ order.notas }}</dd> }
+        @if (order.cancelacion; as cancellation) { <dt>Cancelación</dt><dd>{{ cancellation.motivo }}</dd> }
+      </dl>
+      <div class="card detail"><h3>Productos</h3>
+        @for (item of order.partidas; track item.idPartida) {
+          <p>{{ item.cantidad }} × {{ item.nombre }} · {{ money(item.subtotal) }}</p>
+        } @empty { <p>Sin partidas registradas.</p> }
+        <p class="operation-total"><b>Total {{ money(order.total) }}</b></p>
+      </div>
+      @if (mode() === 'view') {
+        <div class="modal-actions operation-actions">
+          @if (order.estado === 'pendiente' && !order.idVenta) {
+            <button class="secondary" (click)="edit(order)" [disabled]="saving()">Editar</button>
+          }
+          @if (next(order); as nextStatus) {
+            <button class="secondary" [disabled]="saving()" (click)="advance(nextStatus)">Marcar {{ label(nextStatus).toLowerCase() }}</button>
+          }
+          @if (!order.idVenta && ['pendiente', 'en_preparacion', 'listo'].includes(order.estado)) {
+            <button class="button" [disabled]="saving()" (click)="preparePayment()">Cobrar pedido</button>
+          }
+          @if (supervisor() && order.estado !== 'cancelado' && (!order.idVenta || (order.estadoVenta === 'pagada' && order.reversible))) {
+            <button class="danger-button" [disabled]="saving()" (click)="setMode('cancel')">Cancelar pedido</button>
+          }
+        </div>
+      } @else {
+        <form (ngSubmit)="submit(order)" class="operation-form">
+          <fieldset class="unstyled" [disabled]="saving()">
+            @if (mode() === 'edit') {
+              <div class="form-grid">
+                <label>Cliente<select aria-label="Cliente" name="client" [(ngModel)]="client">
+                  <option [ngValue]="null">Público general</option>
+                  @for (c of clients(); track c.idCliente) { <option [ngValue]="c.idCliente">{{ c.nombre }}</option> }
+                </select></label>
+                <label>Tipo de servicio<select aria-label="Tipo de servicio" name="service" [(ngModel)]="service">
+                  @for (s of services; track s) { <option [value]="s">{{ label(s) }}</option> }
+                </select></label>
+              </div>
+              <label>Notas<textarea name="notes" [(ngModel)]="notes" maxlength="500"></textarea></label>
+            }
+            @if (mode() === 'pay') {
+              <app-checkout-fields [total]="order.total" [(value)]="payment"/>
+            }
+            @if (mode() === 'cancel') {
+              <label>Motivo de la cancelación<textarea name="reason" [(ngModel)]="reason" required maxlength="200"></textarea></label>
+              @if (order.idVenta) {
+                <p class="muted small">La devolución se registra en tu turno activo. Para pagos externos, realiza la devolución en el medio original y registra su referencia.</p>
+                <label>Referencia de devolución
+                  <input name="refundReference" [(ngModel)]="refundReference" maxlength="40"></label>
+                <label class="check"><input type="checkbox" name="restock" [(ngModel)]="restock">
+                  Reintegrar productos e insumos físicamente recuperables</label>
+              }
+            }
+          </fieldset>
+          <div class="modal-actions">
+            <button type="button" class="secondary" [disabled]="saving()" (click)="setMode('view')">Volver</button>
+            <button class="button" [disabled]="saving() || !canSubmit(order)">
+              {{ saving() ? 'Guardando…' : mode() === 'pay' ? 'Confirmar cobro' : mode() === 'cancel' ? 'Confirmar cancelación' : 'Guardar cambios' }}
+            </button>
+          </div>
+        </form>
+      }
+    </div>
+  </section></div>
+}
+@if (receipt(); as sale) { <app-receipt [sale]="sale" (closed)="receipt.set(null)"/> }

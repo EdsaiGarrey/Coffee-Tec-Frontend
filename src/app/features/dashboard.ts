@@ -1,19 +1,80 @@
 import { Component, inject, signal, computed, OnInit } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Api, Row, message, API_BASE } from '../core/api';
+import { Api, message, API_BASE } from '../core/api';
 import { Auth } from '../core/auth';
 import { MODULES } from '../core/modules';
+import { Operations, Order, SalesReport, dateTime, label, money } from '../core/operation';
+import { readers } from '../core/permissions';
 import { HttpErrorResponse } from '@angular/common/http';
-@Component({standalone:true,imports:[RouterLink],template:`
-@if(auth.rol==='empleado'){<h1>PANEL DE TRABAJO</h1><div class="accesos">@for(a of shortcuts;track a.route){<a class="acceso" [routerLink]="a.route"><span class="ico">{{a.icon}}</span><div><strong>{{a.label}}</strong><small>{{a.desc}}</small></div><span>→</span></a>}</div>}
-@else{<h1>Ventas</h1><div class="graficas"><section><h2>Ventas Semanales</h2><div class="grafica-card">@if(salesReady()){<svg viewBox="0 0 420 220" role="img" aria-label="Ventas de los últimos siete días"><path d="M35 10 V180 H410" fill="none" stroke="#dcd1c1"/><polyline [attr.points]="linePoints()" fill="none" stroke="#a8691f" stroke-width="2"/>@for(d of weekly();track d.label;let i=$index){<circle [attr.cx]="58+i*52" [attr.cy]="180-height(d.amount)" r="3.5" fill="#fff" stroke="#a8691f" stroke-width="2"/><text [attr.x]="58+i*52" y="199" font-size="10" text-anchor="middle">{{d.label}}</text><text [attr.x]="58+i*52" [attr.y]="175-height(d.amount)" font-size="9" text-anchor="middle">{{money(d.amount)}}</text>}</svg><p class="muted small">Ventas pagadas · últimos 7 días</p>}@else{<p class="muted">{{busy()?'Consultando ventas…':'Ventas no disponibles. API restringida o sin respuesta.'}}</p>}</div></section><section><h2>Ventas Por Categoría</h2><div class="grafica-card">@if(categoriesReady() && categoryTotal()>0){<div class="dona" [style.background]="gradient()"><div class="centro"><small>Total de partidas</small><strong>{{money(categoryTotal())}}</strong></div></div><div class="chart-legend">@for(c of categories();track c.id;let i=$index){<span><i [style.background]="colors[i%colors.length]"></i>{{c.label}}</span>}</div>}@else{<p class="muted">{{busy()?'Consultando partidas…':categoriesReady()?'No hay partidas de ventas pagadas en el periodo.':'Datos por categoría no disponibles.'}}</p>}</div></section></div>}
-@if(auth.rol!=='admin'){<div class="card table-card tabla-recientes"><div class="table-scroll"><table><caption>PEDIDOS RECIENTES</caption><thead><tr><th>id_pedido</th><th>Cliente</th><th>Estado</th><th>Fecha</th></tr></thead><tbody>@for(r of recent();track r['idPedido']){<tr><td>{{r['idPedido']}}</td><td>{{clientName(r['idCliente'])}}</td><td>{{r['estado']}}</td><td>{{r['fechaHora']}}</td></tr>}@empty{<tr><td colspan="4" class="empty">{{busy()?'Consultando…':ordersReady()?'No hay pedidos.':'Pedidos no disponibles en la API.'}}</td></tr>}</tbody></table></div></div><a routerLink="/pedidos" class="secondary">VER TODOS LOS PEDIDOS</a>}
-<div class="related"><button class="secondary" (click)="load()" [disabled]="busy()">Actualizar</button></div><p class="status-text">Los indicadores se calculan con registros reales; nunca se usan cifras de ejemplo.</p>`})
-export class Dashboard implements OnInit {auth=inject(Auth);api=inject(Api);busy=signal(false);sales=signal<Row[]>([]);orders=signal<Row[]>([]);clients=signal<Row[]>([]);details=signal<Row[]>([]);orderDetails=signal<Row[]>([]);products=signal<Row[]>([]);cats=signal<Row[]>([]);salesReady=signal(false);ordersReady=signal(false);categoriesReady=signal(false);colors=['#7b4f2e','#cf9b5e','#e4cfb0','#aa7950','#f1e2cc','#9d7148'];shortcuts=[{route:'/ventas',label:'Ventas',desc:'Registro de ventas',icon:'$'},{route:'/pedidos',label:'Pedidos',desc:'Consultar pedidos',icon:'▤'},{route:'/caja',label:'Caja',desc:'Operación de caja',icon:'▣'}];
-weekly=computed(()=>{const now=new Date();return Array.from({length:7},(_,i)=>{const d=new Date(now);d.setDate(now.getDate()-6+i);const key=d.toLocaleDateString('en-CA');return {label:d.toLocaleDateString('es-MX',{weekday:'short'}),amount:this.sales().filter(r=>r['estado']==='pagada'&&new Date(String(r['fechaHora'])).toLocaleDateString('en-CA')===key).reduce((a,r)=>a+Number(r['total']||0),0)}})});linePoints(){return this.weekly().map((d,i)=>`${58+i*52},${180-this.height(d.amount)}`).join(" ");}height(v:number){return v/Math.max(1,...this.weekly().map(x=>x.amount))*145;}money(v:number){return v.toLocaleString('es-MX',{style:'currency',currency:'MXN',maximumFractionDigits:0});}recent=computed(()=>[...this.orders()].sort((a,b)=>String(b['fechaHora']).localeCompare(String(a['fechaHora']))).slice(0,5));clientName(v:unknown){return this.clients().find(r=>r['idCliente']===v)?.['nombre']??(v?'Cliente #'+v:'Sin cliente');}
-categories=computed(()=>{const totals=new Map<string,number>();const since=new Date();since.setHours(0,0,0,0);since.setDate(since.getDate()-6);const valid=new Set(this.sales().filter(r=>r['estado']==='pagada'&&new Date(String(r['fechaHora']))>=since).map(r=>r['idVenta']));for(const d of this.details()){if(!valid.has(d['idVenta']))continue;const op=this.orderDetails().find(x=>x['idDetallePedido']===d['idDetallePedido']);const p=this.products().find(x=>x['idProducto']===op?.['idProducto']);const key=String(p?.['idCategoria']??'sin categoría');const value=Number(d['subtotal']??Number(d['cantidad'])*Number(d['precioUnitario']));if(Number.isFinite(value)&&value>=0)totals.set(key,(totals.get(key)||0)+value);}return Array.from(totals,([id,amount])=>({id,amount,label:String(this.cats().find(x=>String(x['idCategoria'])===id)?.['nombre']??(id==='sin categoría'?'Sin categoría':'Categoría #'+id))}));});categoryTotal=computed(()=>this.categories().reduce((a,c)=>a+c.amount,0));gradient=computed(()=>{let pos=0;const total=this.categoryTotal();return 'conic-gradient('+this.categories().map((c,i)=>{const start=pos;pos+=c.amount/total*100;return this.colors[i%this.colors.length]+' '+start+'% '+pos+'%';}).join(',')+')'});ngOnInit(){void this.load();}async read(path:string,auth=true):Promise<Row[]|null>{try{const r=await this.api.get<Row[]>(path,auth);return Array.isArray(r)?r:null;}catch{return null;}}async load(){if(this.busy())return;this.busy.set(true);try{const [sales,orders,clients,details,od,products,cats]=await Promise.all([this.auth.rol==='empleado'?Promise.resolve(null):this.read('/ventas'),this.auth.rol==='admin'?Promise.resolve(null):this.read('/pedidos'),this.auth.rol==='admin'?Promise.resolve(null):this.read('/clientes'),this.auth.rol==='empleado'?Promise.resolve(null):this.read('/detalles-venta'),this.auth.rol==='empleado'?Promise.resolve(null):this.read('/detalles-pedido'),this.read('/productos',false),this.read('/categorias')]);this.sales.set(sales??[]);this.orders.set(orders??[]);this.clients.set(clients??[]);this.details.set(details??[]);this.orderDetails.set(od??[]);this.products.set(products??[]);this.cats.set(cats??[]);this.salesReady.set(sales!==null);this.ordersReady.set(orders!==null);this.categoriesReady.set(sales!==null&&details!==null&&od!==null&&products!==null);}finally{this.busy.set(false);}}}
-@Component({standalone:true,imports:[RouterLink],template:`<h1>Módulos adicionales</h1><p class="muted">Accesos complementarios sin cambiar el menú del mockup.</p><div class="card table-card"><table><thead><tr><th>Módulo</th><th>API</th><th>Acceso</th></tr></thead><tbody>@for(m of modules();track m.path){<tr><td>{{m.label}}</td><td><code>/api/{{m.path}}</code></td><td><a class="secondary tiny" [routerLink]="m.path==='usuarios'?'/usuarios-crud':'/'+m.path">Abrir</a></td></tr>}</tbody></table></div>`})
-export class ExtraModules{auth=inject(Auth);modules=computed(()=>MODULES.filter(m=>this.auth.rol==='admin'||['productos','pedidos','cajas','ventas','detalles-pedido','detalles-venta','pagos','detalles-pago','movimientos-caja'].includes(m.path)));}
+
+@Component({standalone: true, imports: [RouterLink], templateUrl: './dashboard.html'})
+export class Dashboard implements OnInit {
+  auth = inject(Auth);
+  api = inject(Operations);
+  busy = signal(false);
+  error = signal('');
+  report = signal<SalesReport | null>(null);
+  orders = signal<Order[] | null>(null);
+  colors = ['#7b4f2e','#cf9b5e','#e4cfb0','#aa7950','#f1e2cc','#9d7148'];
+  shortcuts = [
+    {route: '/ventas', label: 'Ventas', desc: 'Registro de ventas', icon: '$'},
+    {route: '/pedidos', label: 'Pedidos', desc: 'Gestionar pedidos', icon: '▤'},
+    {route: '/caja', label: 'Caja', desc: 'Operación de caja', icon: '▣'},
+  ];
+  money = money;
+  dateTime = dateTime;
+  label = label;
+  total = computed(() => (this.report()?.categorias ?? []).reduce((sum, c) => sum + c.importe, 0));
+  gradient = computed(() => {
+    let pos = 0;
+    return 'conic-gradient(' + (this.report()?.categorias ?? []).map((c, i) => {
+      const start = pos;
+      pos += c.importe / this.total() * 100;
+      return this.colors[i % this.colors.length] + ' ' + start + '% ' + pos + '%';
+    }).join(',') + ')';
+  });
+  height(importe: number) { return importe / Math.max(1, ...(this.report()?.dias ?? []).map(x => x.importe)) * 145; }
+  line() { return (this.report()?.dias ?? []).map((d, i) => (58 + i * 52) + ',' + (180 - this.height(d.importe))).join(' '); }
+  weekday(value: string) { return new Date(value + 'T12:00:00Z').toLocaleDateString('es-MX', {weekday: 'short', timeZone: 'UTC'}); }
+  ngOnInit() { void this.load(); }
+  async load() {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.error.set('');
+    try {
+      const [report, orders] = await Promise.allSettled([
+        this.auth.rol === 'empleado' ? Promise.resolve(null) : this.api.get<SalesReport>('/reportes/ventas'),
+        this.auth.rol === 'admin' ? Promise.resolve(null) : this.api.get<Order[]>('/pedidos'),
+      ]);
+      this.report.set(report.status === 'fulfilled' ? report.value : null);
+      this.orders.set(orders.status === 'fulfilled' ? orders.value?.slice(0, 5) ?? null : null);
+      const failure = [report, orders].find(item => item.status === 'rejected');
+      if (failure?.status === 'rejected') this.error.set(message(failure.reason));
+    } finally { this.busy.set(false); }
+  }
+}
+
+@Component({standalone: true, imports: [RouterLink], templateUrl: './extra-modules.html'})
+export class ExtraModules {
+  auth = inject(Auth);
+  modules = computed(() => {
+    const role = this.auth.rol;
+    if (!role) return [];
+    const catalog = MODULES.filter(m => !['usuarios', 'ventas', 'pedidos'].includes(m.path) && readers(m.path).includes(role))
+      .map(m => ({path: m.path, label: m.label, group: m.group}));
+    return [{path: 'ventas', label: 'Ventas', group: 'Operación'}, {path: 'pedidos', label: 'Pedidos', group: 'Operación'},
+      {path: 'caja', label: 'Turnos de caja', group: 'Operación'}, ...catalog,
+      ...(role === 'empleado' ? [] : [
+        {path: 'inventario', label: 'Desglose de inventario', group: 'Inventario'},
+        {path: 'reportes', label: 'Reportes', group: 'Operación'},
+      ]), ...(role === 'admin' ? [{path: 'usuarios', label: 'Administración de usuarios', group: 'Personas'}] : [])];
+  });
+}
 interface Check{path:string;name:string;state:string;code:number|null;duration:number|null;note:string;}
-@Component({standalone:true,template:`<div class="section-head"><div><div class="eyebrow">SISTEMA / DIAGNÓSTICO</div><h1>Estado de las APIs</h1><p class="muted">Comprobaciones de lectura sin crear, editar ni eliminar registros.</p></div><button class="button" [disabled]="running()" (click)="run()">{{running()?'Comprobando…':'Ejecutar comprobaciones'}}</button></div><div class="notice">Las respuestas 403 indican una restricción real del servidor. No se interpretan como un CRUD funcional. La prueba de lectura no demuestra que las escrituras estén habilitadas. No se muestran datos personales ni tokens.</div><div class="metrics"><div class="card metric"><small>Lecturas correctas</small><strong>{{ok()}}</strong></div><div class="card metric"><small>Restricciones 403</small><strong>{{blocked()}}</strong></div><div class="card metric"><small>Comprobaciones</small><strong>{{finished()}} / {{checks().length}}</strong></div></div><div class="card table-card"><div class="toolbar"><code>{{base}}</code></div><div class="table-scroll"><table><thead><tr><th>Servicio</th><th>Ruta</th><th>Estado</th><th>Tiempo</th><th>Resultado</th></tr></thead><tbody>@for(c of checks();track c.path){<tr><td>{{c.name}}</td><td><code>{{c.path}}</code></td><td><span class="pill" [class.muted-pill]="c.code!==200">{{c.code??c.state}}</span></td><td>{{c.duration===null?'—':c.duration+' ms'}}</td><td>{{c.note}}</td></tr>}</tbody></table></div></div>`})
-export class Diagnostics{api=inject(Api);auth=inject(Auth);base=API_BASE;running=signal(false);checks=signal<Check[]>([]);ok=computed(()=>this.checks().filter(c=>c.code===200).length);blocked=computed(()=>this.checks().filter(c=>c.code===403).length);finished=computed(()=>this.checks().filter(c=>c.state!=='Pendiente').length);constructor(){const paths=[{path:'/resources/jakartaee10',name:'Ping Jakarta EE'},{path:'/prueba-conexion',name:'Conexión BD'},{path:'/auth/me',name:'Sesión actual'},...MODULES.filter(m=>m.path!=='usuarios'||this.auth.rol==='admin').map(m=>({path:'/'+m.path,name:m.label})),...(this.auth.rol==='admin'?[{path:'/admin/usuarios',name:'Administración de usuarios'}]:[])];this.checks.set(paths.map(p=>({...p,state:'Pendiente',code:null,duration:null,note:'—'})));}async run(){if(this.running())return;this.running.set(true);this.checks.update(a=>a.map(c=>({...c,state:'Pendiente',code:null,duration:null,note:'—'})));try{for(const c of this.checks()){const t=performance.now();let code:number|null=null,note='';try{if(c.path==='/resources/jakartaee10')await this.api.ping();else await this.api.get(c.path,c.path!=='/productos');code=200;note='Respuesta recibida; lectura permitida.';}catch(e){code=e instanceof HttpErrorResponse?e.status:null;note=message(e);}this.checks.update(a=>a.map(x=>x.path===c.path?{...x,state:'Finalizado',code,duration:Math.round(performance.now()-t),note}:x));}}finally{this.running.set(false);}}}
+@Component({standalone:true,template:`<div class="section-head"><div><div class="eyebrow">SISTEMA / DIAGNÓSTICO</div><h1>Estado de las APIs</h1><p class="muted">Comprobaciones de lectura sin crear, editar ni eliminar registros.</p></div><button class="button" [disabled]="running()" (click)="run()">{{running()?'Comprobando…':'Ejecutar comprobaciones'}}</button></div><div class="notice">Estado de las consultas disponibles para tu cuenta.</div><div class="metrics"><div class="card metric"><small>Lecturas correctas</small><strong>{{ok()}}</strong></div><div class="card metric"><small>Restricciones 403</small><strong>{{blocked()}}</strong></div><div class="card metric"><small>Comprobaciones</small><strong>{{finished()}} / {{checks().length}}</strong></div></div><div class="card table-card"><div class="toolbar"><code>{{base}}</code></div><div class="table-scroll"><table><thead><tr><th>Servicio</th><th>Ruta</th><th>Estado</th><th>Tiempo</th><th>Resultado</th></tr></thead><tbody>@for(c of checks();track c.path){<tr><td>{{c.name}}</td><td><code>{{c.path}}</code></td><td><span class="pill" [class.muted-pill]="c.code!==200">{{c.code??c.state}}</span></td><td>{{c.duration===null?'—':c.duration+' ms'}}</td><td>{{c.note}}</td></tr>}</tbody></table></div></div>`})
+export class Diagnostics{api=inject(Api);auth=inject(Auth);base=API_BASE;running=signal(false);checks=signal<Check[]>([]);ok=computed(()=>this.checks().filter(c=>c.code===200).length);blocked=computed(()=>this.checks().filter(c=>c.code===403).length);finished=computed(()=>this.checks().filter(c=>c.state!=='Pendiente').length);constructor(){const paths=[{path:'/resources/jakartaee10',name:'Ping Jakarta EE'},{path:'/auth/me',name:'Sesión actual'},
+    {path:'/operacion/pedidos',name:'Pedidos'}, {path:'/operacion/ventas',name:'Ventas'},
+    {path:'/operacion/turnos',name:'Turnos de caja'}, {path:'/operacion/clientes',name:'Clientes'},
+    ...MODULES.filter(m=> !['usuarios', 'pedidos', 'ventas', 'clientes'].includes(m.path) && this.auth.rol && readers(m.path).includes(this.auth.rol))
+      .map(m=>({path:'/'+m.path,name:m.label})),
+    ...(this.auth.rol==='admin'?[{path:'/prueba-conexion',name:'Conexión BD'},{path:'/admin/usuarios',name:'Administración de usuarios'}]:[])];this.checks.set(paths.map(p=>({...p,state:'Pendiente',code:null,duration:null,note:'—'})));}async run(){if(this.running())return;this.running.set(true);this.checks.update(a=>a.map(c=>({...c,state:'Pendiente',code:null,duration:null,note:'—'})));try{for(const c of this.checks()){const t=performance.now();let code:number|null=null,note='';try{if(c.path==='/resources/jakartaee10')await this.api.ping();else await this.api.get(c.path);code=200;note='Respuesta recibida; lectura permitida.';}catch(e){code=e instanceof HttpErrorResponse?e.status:null;note=message(e);}this.checks.update(a=>a.map(x=>x.path===c.path?{...x,state:'Finalizado',code,duration:Math.round(performance.now()-t),note}:x));}}finally{this.running.set(false);}}}

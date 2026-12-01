@@ -1,0 +1,22 @@
+<div class="form-grid">
+  <label>Método de pago
+    <select aria-label="Método de pago" [ngModel]="value().metodo" (ngModelChange)="setMethod($event)">
+      @for (method of methods; track method) { <option [value]="method">{{ label(method) }}</option> }
+    </select>
+  </label>
+  @if (value().metodo === 'efectivo') {
+    <label>Efectivo recibido
+      <input type="number" min="0" step="0.01" [ngModel]="value().efectivoRecibido"
+        (ngModelChange)="setCash($event)">
+    </label>
+  } @else {
+    <label>Referencia del pago
+      <input maxlength="40" [ngModel]="value().referencia" (ngModelChange)="setReference($event)">
+    </label>
+  }
+</div>
+@if (value().metodo === 'efectivo' && canPay(value(), total())) {
+  <p>Cambio <b>{{ money((value().efectivoRecibido ?? 0) - total()) }}</b></p>
+} @else if (value().metodo !== 'efectivo' && total() > 0) {
+  <p class="muted small">Registra la referencia del cobro confirmado en la terminal o en el medio externo.</p>
+}

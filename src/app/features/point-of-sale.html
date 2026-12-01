@@ -1,0 +1,68 @@
+<div class="section-head">
+  <div><h1>{{ order ? 'Nuevo pedido' : 'Nueva venta' }}</h1><p class="muted">Selecciona los productos y confirma las cantidades.</p></div>
+  <a class="secondary" [routerLink]="order ? '/pedidos' : '/ventas'">Volver al listado</a>
+</div>
+@if (loading()) { <p class="notice" role="status">Consultando productos y caja…</p> }
+@if (error()) { <p class="notice danger" role="alert">{{ error() }}</p> }
+@if (savedOrder(); as item) {
+  <p class="notice good" role="status">Pedido {{ item.folio }} registrado.
+    <a routerLink="/pedidos" [queryParams]="{pedido: item.idPedido}">Ver pedido</a></p>
+}
+@if (!order && ready() && !active()) {
+  <div class="notice">Para cobrar, <a routerLink="/caja">abre tu turno de caja</a>.</div>
+}
+<form class="card cash-card" (ngSubmit)="submit()">
+  <div class="cash-head"><strong>Productos</strong><button class="secondary tiny" type="button"
+    [disabled]="loading() || saving()" (click)="load()">Actualizar catálogo</button></div>
+  <div class="cash-body">
+    <fieldset class="unstyled" [disabled]="saving() || !ready()">
+      <div class="toolbar">
+        <label>Buscar producto<input name="search" [(ngModel)]="search" placeholder="Nombre del producto"></label>
+        <label>Producto<select aria-label="Producto" name="product" [(ngModel)]="selected">
+          <option [ngValue]="null">Seleccionar producto</option>
+          @for (p of suggestions(); track p.idProducto) {
+            <option [ngValue]="p.idProducto" [disabled]="p.stock === 0">{{ p.nombre }} · {{ money(p.precio) }}
+              {{ p.stock === 0 ? ' · Agotado' : '' }}</option>
+          }
+        </select></label>
+        <button class="secondary" type="button" (click)="add()" [disabled]="!selected">Agregar al carrito</button>
+      </div>
+      <div class="table-scroll"><table>
+        <thead><tr><th>Producto</th><th>Precio</th><th>Cantidad</th><th>Subtotal</th><th>Acciones</th></tr></thead>
+        <tbody>
+          @for (item of cart(); track item.id) {
+            <tr>
+              <td>{{ product(item.id)?.nombre || 'Producto no disponible' }}</td>
+              <td>{{ money(product(item.id)?.precio ?? 0) }}</td>
+              <td><input type="number" class="cantidad" [attr.aria-label]="'Cantidad de ' + (product(item.id)?.nombre ?? '')"
+                min="1" [max]="limit(item.id)" step="1" [name]="'qty-' + item.id" [ngModel]="item.qty"
+                (ngModelChange)="quantity(item.id, $event)"></td>
+              <td>{{ money(item.qty * (product(item.id)?.precio ?? 0)) }}</td>
+              <td><button class="tiny secondary" type="button" (click)="remove(item.id)">Quitar</button></td>
+            </tr>
+          } @empty { <tr><td colspan="5" class="empty">Agrega un producto para empezar.</td></tr> }
+        </tbody>
+      </table></div>
+      <p class="operation-total">Total <b>{{ money(total()) }}</b></p>
+      <div class="form-grid">
+        <label>Cliente<select aria-label="Cliente" name="client" [(ngModel)]="client">
+          <option [ngValue]="null">Público general</option>
+          @for (c of clients(); track c.idCliente) { <option [ngValue]="c.idCliente">{{ c.nombre }}</option> }
+        </select></label>
+        <label>Tipo de servicio<select aria-label="Tipo de servicio" name="service" [(ngModel)]="service">
+          @for (s of services; track s) { <option [value]="s">{{ label(s) }}</option> }
+        </select></label>
+      </div>
+      <label>Notas del pedido<textarea maxlength="500" name="notes" [(ngModel)]="notes"></textarea></label>
+      @if (!order) {
+        <hr><h3>Cobro</h3>
+        <app-checkout-fields [total]="total()" [(value)]="payment"/>
+      }
+    </fieldset>
+    <div class="modal-actions">
+      <button class="button" [disabled]="!validCart() || loading() || saving() || !ready() || !canSubmit()">
+        {{ saving() ? 'Guardando…' : order ? 'Registrar pedido' : 'Cobrar venta' }}</button>
+    </div>
+  </div>
+</form>
+@if (receipt(); as sale) { <app-receipt [sale]="sale" (closed)="receipt.set(null)"/> }
