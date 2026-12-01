@@ -61,15 +61,18 @@
         <p class="notice">Al guardar se cerrarán las sesiones abiertas de esta cuenta.</p>
       } @else {
         @if (mode() === 'reset') { <p>Cuenta · {{ data.usuario }}</p> }
-        <label>Contraseña temporal<input name="contrasena" type="password" autocomplete="new-password"
-          [(ngModel)]="data.contrasena" required minlength="12" maxlength="72"></label>
+        <label>Contraseña temporal<input name="contrasena" [type]="showPassword ? 'text' : 'password'" autocomplete="new-password"
+          [(ngModel)]="data.contrasena" required minlength="12"></label>
+        <label>Confirmar contraseña temporal<input name="confirmation" [type]="showPassword ? 'text' : 'password'" autocomplete="new-password" [(ngModel)]="confirmation" required></label>
+        <label class="check"><input type="checkbox" name="showPassword" [(ngModel)]="showPassword"> Mostrar contraseñas</label>
+        <coffee-password-requirements [value]="data.contrasena" [confirmation]="confirmation"></coffee-password-requirements>
         <p class="notice">La persona deberá cambiar esta contraseña en su siguiente acceso.</p>
       }
     </fieldset>
     @if (formError()) { <div class="notice danger" role="alert">{{ formError() }}</div> }
     <div class="modal-actions">
       <button type="button" class="secondary" (click)="close()" [disabled]="saving()">Cancelar</button>
-      <button class="button" [disabled]="frm.invalid || saving()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
+      <button class="button" [disabled]="frm.invalid || saving() || (mode() !== 'edit' && !validPassword())">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
     </div>
   </form></section>
 }

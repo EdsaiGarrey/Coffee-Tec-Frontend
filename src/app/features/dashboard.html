@@ -1,4 +1,3 @@
-@if (error()) { <div class="notice danger" role="alert">{{ error() }}</div> }
 @if (auth.rol === 'empleado') {
   <h1>PANEL DE TRABAJO</h1>
   <div class="accesos">@for (a of shortcuts; track a.route) {
@@ -7,6 +6,7 @@
   }</div>
 } @else {
   <h1>Ventas</h1>
+  @if (reportError()) { <div class="notice danger" role="alert">Reportes: {{ reportError() }}</div> }
   <div class="graficas">
     <section><h2>Ventas Semanales</h2><div class="grafica-card">
       @if (report(); as data) {
@@ -19,7 +19,7 @@
             <text [attr.x]="58 + i * 52" [attr.y]="174 - height(d.importe)" font-size="9" text-anchor="middle">{{ money(d.importe) }}</text>
           }
         </svg><p class="muted small">Ventas pagadas · últimos 7 días</p>
-      } @else { <p class="muted">{{ busy() ? 'Consultando ventas…' : 'Ventas pendientes de consulta.' }}</p> }
+      } @else { <p class="muted">{{ busy() ? 'Consultando ventas…' : reportError() ? 'No se pudo consultar el reporte.' : 'Ventas pendientes de consulta.' }}</p> }
     </div></section>
     <section><h2>Ventas Por Categoría</h2><div class="grafica-card">
       @if (total() > 0) {
@@ -27,18 +27,19 @@
         <div class="chart-legend">@for (c of report()?.categorias; track c.categoria; let i = $index) {
           <span><i [style.background]="colors[i % colors.length]"></i>{{ c.categoria }}</span>
         }</div>
-      } @else { <p class="muted">{{ busy() ? 'Consultando partidas…' : report() ? 'Sin partidas pagadas en el periodo.' : 'Consulta pendiente.' }}</p> }
+      } @else { <p class="muted">{{ busy() ? 'Consultando partidas…' : report() ? 'Sin partidas pagadas en el periodo.' : reportError() ? 'Reporte no disponible.' : 'Consulta pendiente.' }}</p> }
     </div></section>
   </div>
 }
 @if (auth.rol !== 'admin') {
+  @if (ordersError()) { <div class="notice danger" role="alert">Pedidos: {{ ordersError() }}</div> }
   <div class="card table-card tabla-recientes"><div class="table-scroll"><table>
     <caption>PEDIDOS RECIENTES</caption>
     <thead><tr><th>Folio</th><th>Cliente</th><th>Estado</th><th>Fecha</th></tr></thead>
     <tbody>@for (r of orders(); track r.idPedido) {
       <tr><td>{{ r.folio }}</td><td>{{ r.cliente || 'Público general' }}</td>
         <td>{{ label(r.estado) }}</td><td>{{ dateTime(r.fechaHora) }}</td></tr>
-    } @empty { <tr><td colspan="4" class="empty">{{ busy() ? 'Consultando…' : orders() ? 'Sin pedidos.' : 'Consulta pendiente.' }}</td></tr> }</tbody>
+    } @empty { <tr><td colspan="4" class="empty">{{ busy() ? 'Consultando…' : orders() ? 'Sin pedidos.' : ordersError() ? 'No se pudieron consultar los pedidos.' : 'Consulta pendiente.' }}</td></tr> }</tbody>
   </table></div></div>
   <a routerLink="/pedidos" class="secondary">VER TODOS LOS PEDIDOS</a>
 }

@@ -3,13 +3,15 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { Api, message } from '../core/api';
 import { dateTime } from '../core/operation';
+import { passwordValid } from '../core/password-policy';
+import { PasswordRequirements } from './password-requirements';
 
 interface Account {
   idUsuario: number; nombre: string; usuario: string; correo: string; rol: string;
   activo: boolean; debeCambiarClave: boolean; fecha: string;
 }
 
-@Component({standalone: true, imports: [FormsModule], templateUrl: './admin-users.html'})
+@Component({standalone: true, imports: [FormsModule, PasswordRequirements], templateUrl: './admin-users.html'})
 export class AdminUsers implements OnInit {
   private api = inject(Api);
   private route = inject(ActivatedRoute);
@@ -34,6 +36,9 @@ export class AdminUsers implements OnInit {
     && [x.nombre, x.usuario, x.correo].some(v => v.toLowerCase().includes(this.search().trim().toLowerCase()))));
   dateTime = dateTime;
   data = this.blank();
+  confirmation = '';
+  showPassword = false;
+  validPassword() { return passwordValid(this.data.contrasena, null, this.confirmation); }
   private id: number | null = null;
 
   ngOnInit() {
@@ -46,11 +51,12 @@ export class AdminUsers implements OnInit {
 
   open(mode: 'new' | 'edit' | 'reset', row?: Account) {
     this.mode.set(mode);
+    this.confirmation = ''; this.showPassword = false;
     this.data = row ? {...row, contrasena: ''} : this.blank();
     this.id = row?.idUsuario ?? null;
     this.formError.set('');
   }
-  close() { this.mode.set(null); this.data = this.blank(); this.id = null; this.formError.set(''); }
+  close() { this.confirmation = ''; this.showPassword = false; this.mode.set(null); this.data = this.blank(); this.id = null; this.formError.set(''); }
 
   async load() {
     this.busy.set(true);
@@ -65,8 +71,8 @@ export class AdminUsers implements OnInit {
     const mode = this.mode();
     if (!mode || this.saving()) return;
     const {nombre, usuario, correo, rol, activo, contrasena} = this.data;
-    if (mode !== 'edit' && (contrasena.length < 12 || new TextEncoder().encode(contrasena).length > 72)) {
-      this.formError.set('Usa al menos 12 caracteres y hasta 72 bytes.');
+    if (mode !== 'edit' && !this.validPassword()) {
+      this.formError.set('Completa todos los requisitos de contraseña.');
       return;
     }
     if (!window.confirm('¿Confirmar el cambio en la cuenta?')) return;
